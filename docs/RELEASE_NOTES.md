@@ -22,3 +22,18 @@ First functional build: SMS import and real-time capture, encrypted local ledger
 - New Security Centre (evidence-based) and Data Health screen.
 - Build pipeline: signature continuity check, no-INTERNET check, 16 KB alignment check, SBOM and vulnerability scan; on-device emulator tests.
 - Same package name and signing key: installs over 0.1.7 with data kept.
+
+## 0.11.15 (V11 phase 1), 16 December 2026
+- Targets Android 16 (API 36), the level Google Play requires; still runs from Android 8.
+- **Fixed:** changing the phone's date or time could shorten an app-PIN lockout. Lockouts now use a clock that can't be changed.
+- The app PIN can't be removed when it is the only way to unlock the app.
+- Backups: one consistent snapshot; size and "zip bomb" limits; a restore can no longer be left half-done; an encrypted safety copy of your current data is kept automatically before every restore (newest 3); passphrase strength guide.
+- Clearer SMS disclosure before the permission prompt, with an in-app privacy policy summary.
+- Parser fixes found by the new test set:
+  - Union Bank `Rs:` amounts, Bank of Baroda `Dr./Cr.` alerts and SBI "has a debit" alerts are now read.
+  - Reversal credits and loan disbursals are now recorded.
+  - LIC/insurer receipts are now recorded as payments, not income.
+  - More account-number formats are recognised.
+  - Card purchases are never classed as payments to a person.
+  - BOBCARD and SBI Card are identified correctly.
+- New authentication, backup and parser regression tests run on Android 10, 14 and 16 emulators in every build.

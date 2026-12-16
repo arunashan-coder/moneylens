@@ -77,3 +77,13 @@ Install the newer APK over the existing app. **Do not uninstall first**: uninsta
 | 27 | Restore that backup (optionally on a second phone) | Preview correct; data identical afterwards |
 | 28 | Export for analysis | Requires authentication and the "not encrypted" acknowledgement; SMS text and references absent unless chosen |
 | 29 | Security Centre | No red items; database encryption "Verified"; key storage shows what the phone reports |
+
+## 9. V11 acceptance tests (Android 16 target, run on the Fold5)
+| # | Test | Pass when |
+|---|---|---|
+| 30 | Install 0.11.15 over 0.8.10 with `adb install -r` | No security setup repeat needed; data intact; app still locked on open |
+| 31 | Unfold while MoneyLens is open (inner screen) and rotate to landscape | Layout fills the screen with the side navigation; no crash; stays unlocked |
+| 32 | Swipe back from a detail screen (predictive back) | Goes back one screen; the back preview animation shows |
+| 33 | Enter the wrong app PIN 5 times, then change the phone's date forward a day | Still locked out until the wait ends |
+| 34 | Restore a backup | Preview mentions the safety copy; afterwards Security Centre offers "Save latest safety copy…" |
+| 35 | Fresh install (on a spare phone or after uninstalling, with a backup made first!) | The SMS disclosure screen appears before Android's permission prompt |

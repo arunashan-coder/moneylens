@@ -1,5 +1,6 @@
-# Fixture ids that passed in CI run 49785850697 (16 Dec 2026). A fixture listed here that stops passing fails the build.
+# Fixture ids that passed in CI run 15 (commit b882bda, 16 Dec 2026). A fixture listed here that stops passing fails the build.
 amazonpay-debit
+amex-spend
 au-debit
 axis-cc-payment-recd
 axis-credit
@@ -7,6 +8,8 @@ axis-upi-p2m
 balance-only
 bill-reminder
 bob-credit
+bob-debit
+bobcard-spend
 boi-debit
 cams-sip-alloted
 canara-credit
@@ -28,13 +31,19 @@ icici-cc-payment-recd
 icici-cc-spend
 icici-credit-neft
 icici-debit-upi
+icici-reversal
+idbi-credit
 idfc-debit
 indianbank-credit
+indusind-credit
 interest-credit
 kfin-redemption
 kotak-received
 kotak-upi-sent
 kyc-phish
+lic-premium
+loan-disbursal
+loan-emi-ach
 mandate-setup
 mobikwik-debit
 onecard-spend
@@ -52,8 +61,10 @@ rbl-debit
 recharge-done
 sbi-atm
 sbi-credit-neft
+sbi-debit-generic
 sbi-upi-debit
 sbicard-payment-recd
 sbicard-spend
+union-debit
 upcoming-debit
 yes-debit

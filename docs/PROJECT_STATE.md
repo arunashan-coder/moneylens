@@ -39,6 +39,9 @@ Arun installed via ADB (Play Protect's India enhanced fraud protection blocks fi
 ## Session 1, version 8 security upgrade (16 Dec 2026)
 External audit of 0.1.7 validated: fail-open lock confirmed, plus a second critical bypass (unlocked state restored after process death). Both fixed. Added mandatory setup, strong biometric crypto binding, app PIN, fresh-auth gates, encrypted backup/restore, export consent and minimisation, privacy defaults, Security Centre, Data Health, CI release evidence and emulator tests. Build 9: signature MATCH, no INTERNET, 49 core + 7 app unit + 9 device tests passed. See docs/v8/. Release gate: on-device acceptance (INSTALL_VIVO section 8).
 
+## V11 phase 1 (16 Dec 2026)
+API 36 target (AGP 8.13.2); monotonic PIN lockout; last-unlock-method guard; crash-safe restore with safety copies and size limits; prominent SMS disclosure; Parser Lab engine with 75 fixtures and a 69-fixture regression baseline (recall 96.5%, precision 100%); 23 device tests on API 29/34/36. Release candidate 0.11.15. Reports in docs/v11/, Play pack in docs/play/. Next: phase 2 (Parser Lab UI, reconciliation corpus and broker double-count fix, statement import).
+
 ## Next steps (in order)
 1. Done: private repo arunashan-coder/moneylens, CI green. Signing secrets added; release builds signed from run #5.
 2. Install on the Fold5, run acceptance checklist, collect any unrecognised real SMS formats (anonymise before sharing).
