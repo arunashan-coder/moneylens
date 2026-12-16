@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Lens ring -->
+    <path android:fillColor="#00000000" android:strokeColor="#FF2BC4A3" android:strokeWidth="6"
+        android:pathData="M54,30a22,22 0,1 1,-0.01 0z" />
+    <!-- Rising bars inside the lens -->
+    <path android:fillColor="#FFE9EDF2" android:pathData="M43,60h5v8h-5z" />
+    <path android:fillColor="#FFE9EDF2" android:pathData="M51.5,54h5v14h-5z" />
+    <path android:fillColor="#FF2BC4A3" android:pathData="M60,46h5v22h-5z" />
+    <!-- Handle -->
+    <path android:fillColor="#FF2BC4A3" android:pathData="M69,70l5,-5l12,12l-5,5z" />
+</vector>

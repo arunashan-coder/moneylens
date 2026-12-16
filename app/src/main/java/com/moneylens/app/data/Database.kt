@@ -1,0 +1,291 @@
+package com.moneylens.app.data
+
+import android.content.Context
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import androidx.room.Dao
+import androidx.room.Database
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.Update
+import kotlinx.coroutines.flow.Flow
+import net.zetetic.database.sqlcipher.SupportOpenHelperFactory
+import java.io.File
+import java.security.KeyStore
+import java.security.SecureRandom
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+
+data class StatusCount(val status: String, val n: Int)
+
+@Dao
+interface SourceDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(e: SourceMessageEntity): Long
+
+    @Query("SELECT EXISTS(SELECT 1 FROM source_messages WHERE fingerprint = :fp)")
+    suspend fun exists(fp: String): Boolean
+
+    @Query("SELECT * FROM source_messages WHERE contentHash = :hash AND receivedAt BETWEEN :from AND :to LIMIT 1")
+    suspend fun findContent(hash: String, from: Long, to: Long): SourceMessageEntity?
+
+    @Query("SELECT * FROM source_messages WHERE transactionId = :txnId ORDER BY receivedAt")
+    fun observeForTransaction(txnId: Long): Flow<List<SourceMessageEntity>>
+
+    @Query("SELECT status, COUNT(*) AS n FROM source_messages GROUP BY status")
+    fun observeStatusCounts(): Flow<List<StatusCount>>
+
+    @Query("SELECT * FROM source_messages WHERE status = 'UNPARSED' ORDER BY receivedAt DESC LIMIT 200")
+    fun observeUnparsed(): Flow<List<SourceMessageEntity>>
+
+    @Query("UPDATE source_messages SET transactionId = :txnId WHERE id = :id")
+    suspend fun setTransaction(id: Long, txnId: Long)
+
+    @Query("DELETE FROM source_messages WHERE origin = 'DEMO'")
+    suspend fun deleteDemo()
+
+    @Query("DELETE FROM source_messages")
+    suspend fun deleteAll()
+
+    @Query("UPDATE source_messages SET body = NULL")
+    suspend fun clearBodies()
+}
+
+@Dao
+interface TransactionDao {
+    @Insert
+    suspend fun insert(t: TransactionEntity): Long
+
+    @Update
+    suspend fun update(t: TransactionEntity)
+
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    suspend fun get(id: Long): TransactionEntity?
+
+    @Query("SELECT * FROM transactions WHERE id = :id")
+    fun observe(id: Long): Flow<TransactionEntity?>
+
+    @Query("SELECT * FROM transactions WHERE txnTime >= :from AND txnTime < :to ORDER BY txnTime DESC")
+    fun observeRange(from: Long, to: Long): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE txnTime >= :from AND txnTime < :to ORDER BY txnTime DESC")
+    suspend fun range(from: Long, to: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions ORDER BY txnTime DESC LIMIT :limit")
+    fun observeRecent(limit: Int): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE reviewReason IS NOT NULL AND isLinkedDuplicate = 0 ORDER BY txnTime DESC")
+    fun observeReview(): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions WHERE amountMinor = :amount AND txnTime BETWEEN :from AND :to")
+    suspend fun sameAmount(amount: Long, from: Long, to: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE direction = 'DEBIT' AND merchantKey = :key AND txnTime BETWEEN :from AND :to")
+    suspend fun debitsAtMerchant(key: String, from: Long, to: Long): List<TransactionEntity>
+
+    @Query("SELECT * FROM transactions WHERE merchantKey = :key")
+    suspend fun byMerchant(key: String): List<TransactionEntity>
+
+    @Query("SELECT COUNT(*) FROM transactions WHERE merchantKey = :key AND id != :exceptId")
+    suspend fun countByMerchant(key: String, exceptId: Long): Int
+
+    @Query("SELECT * FROM transactions WHERE accountId = :accountId ORDER BY txnTime DESC")
+    fun observeForAccount(accountId: Long): Flow<List<TransactionEntity>>
+
+    @Query("SELECT * FROM transactions")
+    suspend fun all(): List<TransactionEntity>
+
+    @Query("SELECT COUNT(*) FROM transactions")
+    fun observeCount(): Flow<Int>
+
+    @Query("SELECT MAX(createdAt) FROM transactions WHERE source = 'SMS'")
+    fun observeLastCreated(): Flow<Long?>
+
+    @Query("DELETE FROM transactions WHERE isDemo = 1")
+    suspend fun deleteDemo()
+
+    @Query("DELETE FROM transactions")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface AccountDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(a: AccountEntity): Long
+
+    @Update
+    suspend fun update(a: AccountEntity)
+
+    @Query("SELECT * FROM accounts WHERE institution = :institution AND mask = :mask AND type = :type LIMIT 1")
+    suspend fun find(institution: String, mask: String, type: String): AccountEntity?
+
+    @Query("SELECT * FROM accounts WHERE institution = :institution AND mask = :mask")
+    suspend fun findByMask(institution: String, mask: String): List<AccountEntity>
+
+    @Query("SELECT * FROM accounts WHERE id = :id")
+    suspend fun get(id: Long): AccountEntity?
+
+    @Query("SELECT * FROM accounts ORDER BY lastSeen DESC")
+    fun observeAll(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM accounts")
+    suspend fun all(): List<AccountEntity>
+
+    @Query("DELETE FROM accounts WHERE isDemo = 1")
+    suspend fun deleteDemo()
+
+    @Query("DELETE FROM accounts")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface KnowledgeDao {
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertOverride(o: MerchantOverrideEntity)
+
+    @Query("SELECT * FROM merchant_overrides")
+    suspend fun overrides(): List<MerchantOverrideEntity>
+
+    @Query("SELECT * FROM merchant_overrides ORDER BY createdAt DESC")
+    fun observeOverrides(): Flow<List<MerchantOverrideEntity>>
+
+    @Query("DELETE FROM merchant_overrides WHERE merchantKey = :key")
+    suspend fun deleteOverride(key: String)
+
+    @Insert
+    suspend fun insertRule(r: RuleEntity): Long
+
+    @Update
+    suspend fun updateRule(r: RuleEntity)
+
+    @Query("DELETE FROM rules WHERE id = :id")
+    suspend fun deleteRule(id: Long)
+
+    @Query("SELECT * FROM rules ORDER BY priority, id")
+    suspend fun rules(): List<RuleEntity>
+
+    @Query("SELECT * FROM rules ORDER BY priority, id")
+    fun observeRules(): Flow<List<RuleEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertCategory(c: CustomCategoryEntity)
+
+    @Query("SELECT * FROM custom_categories ORDER BY name")
+    fun observeCategories(): Flow<List<CustomCategoryEntity>>
+
+    @Query("SELECT * FROM custom_categories")
+    suspend fun categories(): List<CustomCategoryEntity>
+
+    @Query("DELETE FROM merchant_overrides")
+    suspend fun deleteAllOverrides()
+
+    @Query("DELETE FROM rules")
+    suspend fun deleteAllRules()
+}
+
+@Dao
+interface LogDao {
+    @Insert
+    suspend fun audit(a: AuditEntity)
+
+    @Query("SELECT * FROM audit_log WHERE transactionId = :txnId ORDER BY at DESC")
+    fun observeAudit(txnId: Long): Flow<List<AuditEntity>>
+
+    @Insert
+    suspend fun sync(s: SyncLogEntity)
+
+    @Query("SELECT * FROM sync_log ORDER BY at DESC LIMIT 30")
+    fun observeSync(): Flow<List<SyncLogEntity>>
+
+    @Query("DELETE FROM sync_log WHERE at < :before")
+    suspend fun pruneSync(before: Long)
+
+    @Query("DELETE FROM audit_log")
+    suspend fun deleteAllAudit()
+
+    @Query("DELETE FROM sync_log")
+    suspend fun deleteAllSync()
+}
+
+@Database(
+    entities = [
+        SourceMessageEntity::class, AccountEntity::class, TransactionEntity::class, MerchantOverrideEntity::class,
+        RuleEntity::class, CustomCategoryEntity::class, AuditEntity::class, SyncLogEntity::class,
+    ],
+    version = 1,
+    exportSchema = true,
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun sources(): SourceDao
+    abstract fun transactions(): TransactionDao
+    abstract fun accounts(): AccountDao
+    abstract fun knowledge(): KnowledgeDao
+    abstract fun logs(): LogDao
+
+    companion object {
+        const val NAME = "moneylens.db"
+
+        /**
+         * Opens the SQLCipher-encrypted database. Schema changes must ship explicit Migrations;
+         * destructive fallback is never enabled, so an upgrade can never silently wipe data.
+         */
+        fun build(context: Context): AppDatabase {
+            System.loadLibrary("sqlcipher")
+            val passphrase = DatabaseKey.getOrCreate(context)
+            return Room.databaseBuilder(context, AppDatabase::class.java, NAME)
+                .openHelperFactory(SupportOpenHelperFactory(passphrase))
+                .build()
+        }
+    }
+}
+
+/**
+ * The database passphrase is 32 random bytes, stored only in wrapped (AES-GCM encrypted) form.
+ * The wrapping key lives in the Android Keystore and cannot be exported from the phone.
+ */
+object DatabaseKey {
+    private const val ALIAS = "moneylens_db_wrap_v1"
+    private const val FILE = "db.key.enc"
+
+    fun getOrCreate(context: Context): ByteArray {
+        val file = File(context.noBackupFilesDir, FILE)
+        val key = wrappingKey()
+        return if (file.exists()) {
+            val bytes = file.readBytes()
+            val iv = bytes.copyOfRange(0, 12)
+            val ct = bytes.copyOfRange(12, bytes.size)
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+            c.doFinal(ct)
+        } else {
+            val raw = ByteArray(32).also { SecureRandom().nextBytes(it) }
+            val hex = raw.joinToString("") { "%02x".format(it) }.toByteArray()
+            val c = Cipher.getInstance("AES/GCM/NoPadding")
+            c.init(Cipher.ENCRYPT_MODE, key)
+            val ct = c.doFinal(hex)
+            val tmp = File(context.noBackupFilesDir, "$FILE.tmp")
+            tmp.writeBytes(c.iv + ct)
+            tmp.renameTo(file)
+            hex
+        }
+    }
+
+    private fun wrappingKey(): SecretKey {
+        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
+        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        gen.init(
+            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(256)
+                .build(),
+        )
+        return gen.generateKey()
+    }
+}

@@ -1,0 +1,455 @@
+package com.moneylens.app.ui
+
+import android.content.Context
+import android.net.Uri
+import android.os.PowerManager
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import com.moneylens.app.data.AccountEntity
+import com.moneylens.app.data.CustomCategoryEntity
+import com.moneylens.app.data.FinanceRepository
+import com.moneylens.app.data.Settings
+import com.moneylens.app.data.StatusCount
+import com.moneylens.app.data.SyncLogEntity
+import com.moneylens.app.data.TransactionEntity
+import com.moneylens.app.data.displayName
+import com.moneylens.app.data.event
+import com.moneylens.app.data.toLedger
+import com.moneylens.app.ingest.SmsInbox
+import com.moneylens.app.ingest.Sync
+import com.moneylens.core.Categories
+import com.moneylens.core.DateParsing
+import com.moneylens.core.DateRange
+import com.moneylens.core.Direction
+import com.moneylens.core.EventType
+import com.moneylens.core.Ledger
+import com.moneylens.core.Money
+import com.moneylens.core.Period
+import com.moneylens.core.QueryParser
+import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.format.TextStyle
+import java.util.Locale
+import javax.inject.Inject
+
+private fun <T> kotlinx.coroutines.flow.Flow<T>.stateIn(vm: ViewModel, initial: T): StateFlow<T> =
+    stateIn(vm.viewModelScope, SharingStarted.WhileSubscribed(5_000), initial)
+
+@HiltViewModel
+class MainViewModel @Inject constructor(private val repo: FinanceRepository) : ViewModel() {
+    val settings: StateFlow<Settings?> = repo.settings.map<Settings, Settings?> { it }.stateIn(this, null)
+    fun finishOnboarding() = viewModelScope.launch { repo.prefs.setOnboardingDone(true) }
+}
+
+// ------------------------------------------------------------------ Home
+data class HomeState(
+    val period: Period = Period.THIS_MONTH,
+    val summary: Ledger.Summary? = null,
+    val previous: Ledger.Summary? = null,
+    val previousLabel: String = "",
+    val categories: List<Pair<String, Long>> = emptyList(),
+    val recent: List<TransactionEntity> = emptyList(),
+    val reviewCount: Int = 0,
+    val duplicateCount: Int = 0,
+    val duplicateAmount: Long = 0,
+    val uncategorisedCount: Int = 0,
+    val unusual: List<TransactionEntity> = emptyList(),
+    val custom: List<CustomCategoryEntity> = emptyList(),
+    val settings: Settings = Settings(),
+    val foreignCount: Int = 0,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class HomeViewModel @Inject constructor(val repo: FinanceRepository) : ViewModel() {
+    val period = MutableStateFlow(Period.THIS_MONTH)
+
+    val state: StateFlow<HomeState> = period.flatMapLatest { p ->
+        val r = p.range()
+        val prev = if (p == Period.THIS_MONTH) Period.comparablePrevious(r) else previousOf(r)
+        val history = DateRange(r.start.minusMonths(3), r.start, "history")
+        combine(
+            repo.observeRange(r), repo.observeRange(prev), repo.observeRange(history), repo.observeReview(),
+            combine(repo.observeCustomCategories(), repo.settings) { a, b -> a to b },
+        ) { cur, before, hist, review, (custom, settings) ->
+            val s = Ledger.summarize(cur.map { it.toLedger() })
+            val ps = Ledger.summarize(before.map { it.toLedger() })
+            val cats = s.byCategory.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }
+            val dups = review.filter { it.reviewReason == "PROBABLE_DUPLICATE" }
+            HomeState(
+                period = p, summary = s, previous = ps, previousLabel = prev.label, categories = cats,
+                recent = cur.take(8), reviewCount = review.size, duplicateCount = dups.size, duplicateAmount = dups.sumOf { it.amountMinor },
+                uncategorisedCount = review.count { it.reviewReason == "UNCATEGORISED" },
+                unusual = unusual(cur, hist), custom = custom, settings = settings,
+                foreignCount = cur.count { it.currency != "INR" && !it.isLinkedDuplicate },
+            )
+        }
+    }.stateIn(this, HomeState())
+
+    private fun previousOf(r: DateRange): DateRange {
+        val len = r.days
+        return DateRange(r.start.minusDays(len), r.start, "Previous period")
+    }
+
+    /** Expenses at least 2.5x the usual for their category over the prior 3 months (and above ₹2,000). */
+    private fun unusual(cur: List<TransactionEntity>, hist: List<TransactionEntity>): List<TransactionEntity> {
+        val byCat = hist.filter { it.event() == EventType.EXPENSE && !it.isLinkedDuplicate }.groupBy { it.categoryId }
+            .mapValues { (_, l) -> l.map { it.amountMinor }.sorted().let { v -> v[v.size / 2] } }
+        return cur.filter { t ->
+            t.event() == EventType.EXPENSE && !t.isLinkedDuplicate && !t.excluded && t.amountMinor >= 2_000_00 &&
+                (byCat[t.categoryId]?.let { median -> t.amountMinor >= median * 5 / 2 } ?: (t.amountMinor >= 25_000_00))
+        }.sortedByDescending { it.amountMinor }.take(3)
+    }
+}
+
+// ------------------------------------------------------------------ Transactions
+enum class TxnFilter(val label: String) { ALL("All"), SPEND("Spending"), INCOME("Income"), TRANSFERS("Transfers"), COMMITMENTS("EMIs & investments"), REVIEW("Needs review") }
+
+data class TxnListState(
+    val items: List<TransactionEntity> = emptyList(),
+    val totalMinor: Long = 0,
+    val custom: List<CustomCategoryEntity> = emptyList(),
+    val interpretation: List<String> = emptyList(),
+    val loading: Boolean = true,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class TransactionsViewModel @Inject constructor(val repo: FinanceRepository, handle: SavedStateHandle) : ViewModel() {
+    val period = MutableStateFlow(
+        handle.get<String>("period")?.let { runCatching { Period.valueOf(it) }.getOrNull() } ?: Period.LAST_6_MONTHS,
+    )
+    val filter = MutableStateFlow(if (handle.get<String>("review") == "1") TxnFilter.REVIEW else TxnFilter.ALL)
+    val query = MutableStateFlow("")
+    val category = MutableStateFlow(handle.get<String>("cat")?.takeIf { it.isNotBlank() })
+    val accountId = MutableStateFlow(handle.get<String>("account")?.toLongOrNull())
+
+    val state: StateFlow<TxnListState> = combine(period, filter, query, category, accountId) { p, f, q, c, a -> Params(p, f, q, c, a) }
+        .flatMapLatest { prm ->
+            val parsed = if (prm.q.trim().split(' ').size >= 3) QueryParser.parse(prm.q) else null
+            val range = parsed?.range ?: prm.p.range()
+            combine(repo.observeRange(range), repo.observeCustomCategories()) { list, custom ->
+                val out = list.filter { t ->
+                    (prm.account == null || t.accountId == prm.account) &&
+                        (prm.cat == null || t.categoryId == prm.cat || t.categoryId.startsWith(prm.cat + ".")) &&
+                        matchesFilter(t, prm.f) &&
+                        (parsed?.let { matchesQuery(t, it, repo, custom) } ?: matchesText(t, prm.q, repo, custom))
+                }
+                val total = out.filter { !it.isLinkedDuplicate && !it.excluded && it.currency == "INR" }
+                    .sumOf { if (it.direction == "DEBIT") it.amountMinor else -it.amountMinor }
+                TxnListState(out, total, custom, parsed?.interpretation ?: emptyList(), loading = false)
+            }
+        }.stateIn(this, TxnListState())
+
+    private data class Params(val p: Period, val f: TxnFilter, val q: String, val cat: String?, val account: Long?)
+
+    private fun matchesFilter(t: TransactionEntity, f: TxnFilter): Boolean = when (f) {
+        TxnFilter.ALL -> true
+        TxnFilter.SPEND -> t.event() in setOf(EventType.EXPENSE, EventType.INSURANCE) && t.direction == "DEBIT"
+        TxnFilter.INCOME -> t.event() in setOf(EventType.INCOME, EventType.REFUND, EventType.PEOPLE_RECEIPT)
+        TxnFilter.TRANSFERS -> t.event() in setOf(EventType.INTERNAL_TRANSFER, EventType.CARD_SETTLEMENT, EventType.CASH_WITHDRAWAL, EventType.PEOPLE_TRANSFER)
+        TxnFilter.COMMITMENTS -> t.event() in setOf(EventType.DEBT_REPAYMENT, EventType.INVESTMENT, EventType.INSURANCE)
+        TxnFilter.REVIEW -> t.reviewReason != null && !t.isLinkedDuplicate
+    }
+
+    private fun matchesText(t: TransactionEntity, q: String, repo: FinanceRepository, custom: List<CustomCategoryEntity>): Boolean {
+        val s = q.trim().lowercase()
+        if (s.isEmpty()) return true
+        val amount = Money.parseMinor(s.replace("₹", "").replace("rs", "").trim())
+        if (amount != null && t.amountMinor == amount) return true
+        return listOfNotNull(t.displayName(), t.merchantRaw, t.notes, t.reference, t.upiId, t.institution, t.accountMask, t.tags,
+            repo.categoryName(t.categoryId, custom)).any { it.lowercase().contains(s) }
+    }
+
+    private fun matchesQuery(t: TransactionEntity, q: QueryParser.Query, repo: FinanceRepository, custom: List<CustomCategoryEntity>): Boolean {
+        if (q.categoryPrefixes.isNotEmpty() && q.categoryPrefixes.none { t.categoryId == it || t.categoryId.startsWith("$it.") }) return false
+        if (q.eventTypes.isNotEmpty() && t.event() !in q.eventTypes) return false
+        val dir = q.direction; val min = q.minMinor; val max = q.maxMinor; val mc = q.merchantContains
+        if (dir != null && t.direction != dir.name) return false
+        if (min != null && t.amountMinor < min) return false
+        if (max != null && t.amountMinor > max) return false
+        if (mc != null && listOfNotNull(t.displayName(), t.merchantRaw, t.upiId).none { it.contains(mc, true) }) return false
+        if (q.weekendOnly) {
+            val d = DateParsing.toLocalDate(t.txnTime).dayOfWeek
+            if (d != DayOfWeek.SATURDAY && d != DayOfWeek.SUNDAY) return false
+        }
+        return true
+    }
+}
+
+// ------------------------------------------------------------------ Detail
+data class DetailState(
+    val txn: TransactionEntity? = null,
+    val linked: TransactionEntity? = null,
+    val sources: List<com.moneylens.app.data.SourceMessageEntity> = emptyList(),
+    val audit: List<com.moneylens.app.data.AuditEntity> = emptyList(),
+    val custom: List<CustomCategoryEntity> = emptyList(),
+    val sameMerchantCount: Int = 0,
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class DetailViewModel @Inject constructor(val repo: FinanceRepository, handle: SavedStateHandle) : ViewModel() {
+    private val idFlow = MutableStateFlow(handle.get<String>("id")?.toLongOrNull() ?: 0L)
+    val id: Long get() = idFlow.value
+    fun select(newId: Long) { idFlow.value = newId }
+
+    val state: StateFlow<DetailState> = idFlow.flatMapLatest { tid ->
+        combine(
+            repo.observeTxn(tid), repo.observeSources(tid), repo.observeAudit(tid), repo.observeCustomCategories(),
+        ) { t, s, a, c -> DetailState(t, null, s, a, c) }
+            .mapLatest { st ->
+                val linked = st.txn?.linkedId?.let { repo.get(it) }
+                val count = st.txn?.let { repo.countSameMerchant(it) } ?: 0
+                st.copy(linked = linked, sameMerchantCount = count)
+            }
+    }.stateIn(this, DetailState())
+
+    fun recategorise(categoryId: String?, event: EventType?, past: Boolean, future: Boolean) =
+        viewModelScope.launch { repo.recategorise(id, categoryId, event, past, future) }
+    fun rename(name: String, all: Boolean) = viewModelScope.launch { repo.renameMerchant(id, name, all) }
+    fun notes(n: String) = viewModelScope.launch { repo.setNotes(id, n) }
+    fun tags(t: String) = viewModelScope.launch { repo.setTags(id, t) }
+    fun context(c: String?) = viewModelScope.launch { repo.setContext(id, c) }
+    fun exclude(v: Boolean) = viewModelScope.launch { repo.setExcluded(id, v) }
+    fun duplicate(isDup: Boolean) = viewModelScope.launch { repo.resolveDuplicate(id, isDup) }
+    fun unmerge() = viewModelScope.launch { repo.unmerge(id) }
+    fun transfer(accept: Boolean) = viewModelScope.launch { repo.resolveTransfer(id, accept) }
+    fun markTransfer() = viewModelScope.launch { repo.markAsInternalTransfer(id) }
+    fun reviewed() = viewModelScope.launch { repo.markReviewed(id) }
+    fun newCategory(parent: String, name: String, then: (String) -> Unit) = viewModelScope.launch { then(repo.addCustomCategory(parent, name)) }
+    fun rule(contains: String, categoryId: String, event: EventType?) = viewModelScope.launch {
+        repo.addMerchantRule("Merchant contains \"$contains\"", contains, categoryId, event)
+    }
+}
+
+// ------------------------------------------------------------------ Review centre
+data class ReviewItem(val txn: TransactionEntity, val partner: TransactionEntity?)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class ReviewViewModel @Inject constructor(val repo: FinanceRepository) : ViewModel() {
+    val items: StateFlow<List<ReviewItem>> = repo.observeReview().mapLatest { list ->
+        list.map { ReviewItem(it, it.linkedId?.let { id -> repo.get(id) }) }
+    }.stateIn(this, emptyList())
+    val unparsed = repo.observeUnparsed().stateIn(this, emptyList())
+    val custom = repo.observeCustomCategories().stateIn(this, emptyList())
+
+    fun duplicate(id: Long, isDup: Boolean) = viewModelScope.launch { repo.resolveDuplicate(id, isDup) }
+    fun transfer(id: Long, accept: Boolean) = viewModelScope.launch { repo.resolveTransfer(id, accept) }
+    fun ok(id: Long) = viewModelScope.launch { repo.markReviewed(id) }
+    fun categorise(id: Long, cat: String, remember: Boolean) = viewModelScope.launch { repo.recategorise(id, cat, null, remember, remember) }
+}
+
+// ------------------------------------------------------------------ Accounts
+data class AccountRow(val account: AccountEntity, val inflow: Long, val outflow: Long, val count: Int)
+
+@HiltViewModel
+class AccountsViewModel @Inject constructor(val repo: FinanceRepository) : ViewModel() {
+    val rows: StateFlow<List<AccountRow>> = combine(repo.observeAccounts(), repo.observeRange(Period.THIS_MONTH.range())) { accts, txns ->
+        accts.map { a ->
+            val mine = txns.filter { it.accountId == a.id && !it.isLinkedDuplicate && !it.excluded }
+            AccountRow(a, mine.filter { it.direction == "CREDIT" }.sumOf { it.amountMinor }, mine.filter { it.direction == "DEBIT" }.sumOf { it.amountMinor }, mine.size)
+        }
+    }.stateIn(this, emptyList())
+
+    fun rename(a: AccountEntity, name: String) = viewModelScope.launch { repo.renameAccount(a, name) }
+    fun setType(a: AccountEntity, type: String) = viewModelScope.launch { repo.setAccountType(a, type) }
+}
+
+// ------------------------------------------------------------------ Insights
+data class InsightsState(
+    val period: Period = Period.THIS_MONTH,
+    val summary: Ledger.Summary? = null,
+    val categories: List<Pair<String, Long>> = emptyList(),
+    val parents: List<Pair<String, Long>> = emptyList(),
+    val merchants: List<Triple<String, Long, Int>> = emptyList(),
+    val months: List<String> = emptyList(),
+    val monthIncome: List<Long> = emptyList(),
+    val monthSpend: List<Long> = emptyList(),
+    val custom: List<CustomCategoryEntity> = emptyList(),
+)
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@HiltViewModel
+class InsightsViewModel @Inject constructor(val repo: FinanceRepository) : ViewModel() {
+    val period = MutableStateFlow(Period.THIS_MONTH)
+    val state: StateFlow<InsightsState> = period.flatMapLatest { p ->
+        val today = LocalDate.now(DateParsing.IST)
+        val six = DateRange(today.withDayOfMonth(1).minusMonths(5), today.withDayOfMonth(1).plusMonths(1), "6m")
+        combine(repo.observeRange(p.range()), repo.observeRange(six), repo.observeCustomCategories()) { cur, hist, custom ->
+            val s = Ledger.summarize(cur.map { it.toLedger() })
+            val cats = s.byCategory.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }
+            val parents = cats.groupBy { Categories.parentOf(it.first) }.map { (k, v) -> k to v.sumOf { it.second } }.sortedByDescending { it.second }
+            val merchants = cur.filter { it.event() == EventType.EXPENSE && it.direction == "DEBIT" && !it.isLinkedDuplicate && !it.excluded && it.currency == "INR" }
+                .groupBy { it.displayName() }.map { (k, v) -> Triple(k, v.sumOf { it.amountMinor }, v.size) }.sortedByDescending { it.second }.take(10)
+            val monthStarts = (5 downTo 0).map { today.withDayOfMonth(1).minusMonths(it.toLong()) }
+            val inc = ArrayList<Long>(); val sp = ArrayList<Long>()
+            for (m in monthStarts) {
+                val r = DateRange(m, m.plusMonths(1), "")
+                val ms = Ledger.summarize(hist.filter { r.contains(it.txnTime) }.map { it.toLedger() })
+                inc += ms.incomeMinor; sp += ms.netExpenseMinor
+            }
+            InsightsState(p, s, cats, parents, merchants, monthStarts.map { it.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }, inc, sp, custom)
+        }
+    }.stateIn(this, InsightsState())
+}
+
+// ------------------------------------------------------------------ Assistant (deterministic, on-device)
+data class Answer(val question: String, val text: String, val interpretation: List<String>, val evidence: List<TransactionEntity>, val totalMinor: Long?)
+
+@HiltViewModel
+class AssistantViewModel @Inject constructor(val repo: FinanceRepository) : ViewModel() {
+    val answers = MutableStateFlow<List<Answer>>(emptyList())
+    val busy = MutableStateFlow(false)
+
+    fun ask(question: String) {
+        if (question.isBlank()) return
+        viewModelScope.launch {
+            busy.value = true
+            val a = withContext(Dispatchers.Default) { answer(question) }
+            answers.value = listOf(a) + answers.value
+            busy.value = false
+        }
+    }
+
+    private suspend fun answer(question: String): Answer {
+        val q = QueryParser.parse(question)
+        val range = q.range ?: Period.LIFETIME.range()
+        val rows = repo.range(range).filter { matches(it, q) }
+        val label = range.label
+        val compare = q.compareRange
+        if (compare != null) {
+            val other = repo.range(compare).filter { matches(it, q) }
+            val a = rows.sumOf { it.amountMinor }; val b = other.sumOf { it.amountMinor }
+            val diff = b - a
+            val text = "${compare.label}: ${Money.format(b)} (${other.size} transactions)\n$label: ${Money.format(a)} (${rows.size} transactions)\n" +
+                "Change: ${if (diff >= 0) "+" else "−"}${Money.format(kotlin.math.abs(diff))}" + (if (a > 0) " (${diff * 100 / a}%)" else "")
+            return Answer(question, text, q.interpretation, (other + rows).sortedByDescending { it.amountMinor }.take(20), null)
+        }
+        if (q.topMerchants) {
+            val top = rows.groupBy { it.displayName() }.map { (k, v) -> k to v.sumOf { it.amountMinor } }.sortedByDescending { it.second }.take(10)
+            val text = if (top.isEmpty()) "No matching spending found for $label." else
+                "Top merchants by amount ($label):\n" + top.mapIndexed { i, (k, v) -> "${i + 1}. $k — ${Money.format(v)}" }.joinToString("\n")
+            return Answer(question, text, q.interpretation, rows.sortedByDescending { it.amountMinor }.take(20), null)
+        }
+        val total = rows.sumOf { if (it.direction == "DEBIT") it.amountMinor else -it.amountMinor }.let { if (q.direction == Direction.CREDIT || rows.all { r -> r.direction == "CREDIT" }) -it else it }
+        val text = if (rows.isEmpty()) "I found no matching transactions for $label. If you expected some, check Sync health or the category used."
+        else "${Money.format(kotlin.math.abs(total))} across ${rows.size} transaction${if (rows.size == 1) "" else "s"} ($label)." +
+            "\nLargest: ${rows.maxByOrNull { it.amountMinor }?.let { "${it.displayName()} ${Money.format(it.amountMinor)}" }}" +
+            "\nTotals exclude merged duplicates and excluded items. Figures come only from recorded transactions; anything not captured by SMS is not included."
+        return Answer(question, text, q.interpretation, rows.sortedByDescending { it.txnTime }.take(50), total)
+    }
+
+    private fun matches(t: TransactionEntity, q: QueryParser.Query): Boolean {
+        if (t.isLinkedDuplicate || t.excluded || t.currency != "INR") return false
+        if (q.categoryPrefixes.isNotEmpty() && q.categoryPrefixes.none { t.categoryId == it || t.categoryId.startsWith("$it.") }) return false
+        if (q.eventTypes.isNotEmpty() && t.event() !in q.eventTypes) return false
+        if (q.eventTypes.isEmpty() && q.direction == Direction.DEBIT &&
+            t.event() !in setOf(EventType.EXPENSE, EventType.INSURANCE, EventType.PEOPLE_TRANSFER)) return false
+        val dir = q.direction; val min = q.minMinor; val max = q.maxMinor; val mc = q.merchantContains
+        if (dir != null && t.direction != dir.name) return false
+        if (min != null && t.amountMinor < min) return false
+        if (max != null && t.amountMinor > max) return false
+        if (mc != null && listOfNotNull(t.displayName(), t.merchantRaw, t.upiId).none { it.contains(mc, true) }) return false
+        if (q.weekendOnly) {
+            val d = DateParsing.toLocalDate(t.txnTime).dayOfWeek
+            if (d != DayOfWeek.SATURDAY && d != DayOfWeek.SUNDAY) return false
+        }
+        return true
+    }
+}
+
+// ------------------------------------------------------------------ Diagnostics
+data class Health(
+    val readSms: Boolean, val receiveSms: Boolean, val notifications: Boolean,
+    val batteryUnrestricted: Boolean, val backgroundRestricted: Boolean,
+)
+
+@HiltViewModel
+class DiagnosticsViewModel @Inject constructor(val repo: FinanceRepository, @ApplicationContext private val ctx: Context) : ViewModel() {
+    val settings = repo.settings.stateIn(this, Settings())
+    val counts: StateFlow<List<StatusCount>> = repo.observeStatusCounts().stateIn(this, emptyList())
+    val log: StateFlow<List<SyncLogEntity>> = repo.observeSyncLog().stateIn(this, emptyList())
+    val txnCount = repo.observeTxnCount().stateIn(this, 0)
+    val health = MutableStateFlow(check())
+    val reconcile: StateFlow<List<WorkInfo>> = WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(Sync.RECONCILE).stateIn(this, emptyList())
+
+    fun refresh() { health.value = check() }
+    fun syncNow() { Sync.reconcileNow(ctx); refresh() }
+
+    private fun check(): Health {
+        val inbox = SmsInbox(ctx)
+        val pm = ctx.getSystemService(PowerManager::class.java)
+        val am = ctx.getSystemService(android.app.ActivityManager::class.java)
+        val notif = if (android.os.Build.VERSION.SDK_INT >= 33)
+            androidx.core.content.ContextCompat.checkSelfPermission(ctx, android.Manifest.permission.POST_NOTIFICATIONS) == android.content.pm.PackageManager.PERMISSION_GRANTED else true
+        return Health(
+            readSms = inbox.hasReadPermission(), receiveSms = inbox.hasReceivePermission(), notifications = notif,
+            batteryUnrestricted = pm?.isIgnoringBatteryOptimizations(ctx.packageName) ?: false,
+            backgroundRestricted = if (android.os.Build.VERSION.SDK_INT >= 28) am?.isBackgroundRestricted ?: false else false,
+        )
+    }
+}
+
+// ------------------------------------------------------------------ Settings & data
+@HiltViewModel
+class SettingsViewModel @Inject constructor(val repo: FinanceRepository, @ApplicationContext private val ctx: Context) : ViewModel() {
+    val settings = repo.settings.stateIn(this, Settings())
+    val rules = repo.observeRules().stateIn(this, emptyList())
+    val overrides = repo.observeOverrides().stateIn(this, emptyList())
+    val message = MutableStateFlow<String?>(null)
+    private val p get() = repo.prefs
+
+    fun owners(v: String) = viewModelScope.launch { p.setOwnerNames(v.split('\n', ',')) }
+    fun family(v: String) = viewModelScope.launch { p.setFamilyNames(v.split('\n', ',')) }
+    fun familyAsExpense(v: Boolean) = viewModelScope.launch { p.setCountFamilyAsExpense(v) }
+    fun keepText(v: Boolean) = viewModelScope.launch { p.setKeepSmsText(v); if (!v) repo.forgetSmsText() }
+    fun notify(v: Boolean) = viewModelScope.launch { p.setNotify(v) }
+    fun privacy(v: Boolean) = viewModelScope.launch { p.setPrivacyMode(v) }
+    fun lock(v: Boolean) = viewModelScope.launch { p.setAppLock(v) }
+    fun secure(v: Boolean) = viewModelScope.launch { p.setScreenshotProtection(v) }
+    fun loadDemo() = viewModelScope.launch { repo.loadDemo(); message.value = "Demo data added. Every demo row carries a DEMO badge." }
+    fun removeDemo() = viewModelScope.launch { repo.removeDemo(); message.value = "Demo data removed." }
+    fun deleteAll() = viewModelScope.launch { repo.deleteEverything(); message.value = "All MoneyLens data deleted." }
+    fun deleteRule(id: Long) = viewModelScope.launch { repo.deleteRule(id) }
+    fun deleteOverride(key: String) = viewModelScope.launch { repo.deleteOverride(key) }
+
+    fun export(uri: Uri, json: Boolean) = viewModelScope.launch {
+        val n = withContext(Dispatchers.IO) {
+            ctx.contentResolver.openOutputStream(uri)?.use { if (json) repo.exportJson(it) else repo.exportCsv(it) } ?: -1
+        }
+        message.value = if (n >= 0) "Exported $n transactions." else "Export failed: could not open the file."
+    }
+
+    fun startImport(sinceMillis: Long) = Sync.startImport(ctx, sinceMillis)
+}
+
+@HiltViewModel
+class ImportViewModel @Inject constructor(val repo: FinanceRepository, @ApplicationContext private val ctx: Context) : ViewModel() {
+    val work: StateFlow<List<WorkInfo>> = WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(Sync.IMPORT).stateIn(this, emptyList())
+    val settings = repo.settings.stateIn(this, Settings())
+    fun start(sinceMillis: Long) = Sync.startImport(ctx, sinceMillis)
+    fun cancel() = Sync.cancelImport(ctx)
+    fun addManual(amountMinor: Long, direction: Direction, merchant: String, categoryId: String, time: Long) = viewModelScope.launch {
+        val ev = if (direction == Direction.CREDIT) EventType.INCOME else EventType.EXPENSE
+        repo.addManual(amountMinor, direction, merchant, categoryId, ev, time, null)
+    }
+}
