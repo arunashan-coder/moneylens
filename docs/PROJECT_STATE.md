@@ -33,6 +33,9 @@ Persistent log so development can resume in any later session. Update this file 
 - Android app: onboarding (incl. Android 15 restricted-settings guidance), historical import with progress/cancel/resume, real-time SMS receiver, boot/upgrade receiver, periodic reconciliation, encrypted DB, home dashboard, transactions (search, filters, split pane when unfolded), transaction detail (recategorise with scope, nature, rename, context, notes/tags, exclude, merge/unmerge, explanation, source SMS, history), review centre, accounts, insights, Ask tab, sync health, settings (privacy mode, app lock, screenshot block, SMS-text retention), CSV/JSON export, demo data (isolated, removable), manual entry, home-screen widget.
 - CI workflow that runs tests and builds signed/debug APKs.
 
+## Session 1, on-device feedback round 1 (16 Dec 2026)
+Arun installed via ADB (Play Protect's India enhanced fraud protection blocks file-manager installs of SMS apps; ADB is not an internet-sideloading source). Feedback fixed: no delete option; a fake "₹10,00,000 credited" SMS counted as income; Home not refreshing; own cards/accounts not used to detect transfers and card settlements; wanted Excel export of messages. See RELEASE_NOTES. Core tests now 33/33. Re-check version 2 runs automatically after update.
+
 ## Next steps (in order)
 1. Done: private repo arunashan-coder/moneylens, CI green. Signing secrets added; release builds signed from run #5.
 2. Install on the Fold5, run acceptance checklist, collect any unrecognised real SMS formats (anonymise before sharing).

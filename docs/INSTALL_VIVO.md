@@ -7,6 +7,8 @@ The X Fold5 launched in India on Android 15 with Funtouch OS 15; later updates m
 2. Under **Artifacts**, download `MoneyLens-apk-N`. It is a zip; open it on the phone (Files app) to get `MoneyLens-N.apk`.
 
 ## 2. Install
+**India note:** Google Play Protect's enhanced fraud protection blocks installing SMS-reading apps opened from Files, a browser or a messaging app ("App blocked to protect your device"). Install from a laptop over USB instead: enable Developer options and USB debugging, then `adb install -r MoneyLens-N.apk` (use `-r` for updates so data is kept). Play Protect stays on.
+
 1. Tap the APK. If asked, allow your browser or Files app to "Install unknown apps" for this one install. You can switch that permission off again afterwards; you do not need to relax any global security setting.
 2. If Google Play Protect asks to scan the app, allow the scan. It may say the app is unrecognised because it is not from the Play Store. Choose to install anyway only if the file came from your own repository.
 
