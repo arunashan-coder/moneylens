@@ -15,7 +15,7 @@ def run(cmd):
 # 1. Signature
 r = run([f"{bt}/apksigner", "verify", "--verbose", "--print-certs", apk])
 report.append("## apksigner verify\n" + r.stdout.strip() + ("\n" + r.stderr.strip() if r.stderr.strip() else ""))
-m = re.search(r"Signer #1 certificate SHA-256 digest: ([0-9a-f]+)", r.stdout)
+m = re.search(r"(?:Signer #1|V\d+(?:\.\d+)? Signer) certificate SHA-256 digest: ([0-9a-f]+)", r.stdout.replace("Signer:", "Signer"))
 cert = m.group(1) if m else None
 if r.returncode != 0: fail.append("apksigner verification failed")
 if cert != expected: fail.append(f"Signing certificate changed: {cert} != {expected}")
@@ -61,7 +61,7 @@ for line in open(deps_txt):
         comps[(g, a)] = v
 components = [{"type": "library", "group": g, "name": a, "version": v, "purl": f"pkg:maven/{g}/{a}@{v}"} for (g, a), v in sorted(comps.items())]
 sbom = {"bomFormat": "CycloneDX", "specVersion": "1.5", "version": 1,
-        "metadata": {"timestamp": datetime.datetime.utcnow().isoformat() + "Z",
+        "metadata": {"timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                      "component": {"type": "application", "name": "MoneyLens", "version": pkg.group(3) if pkg else "?"}},
         "components": components}
 json.dump(sbom, open(f"{out}/sbom.cdx.json", "w"), indent=1)
@@ -82,7 +82,7 @@ except Exception as e:
     osv_status = f"could not complete ({e.__class__.__name__})"
 
 lines = ["# MoneyLens release evidence", "",
-         f"- Build date (UTC): {datetime.datetime.utcnow().isoformat()}Z",
+         f"- Build date (UTC): {datetime.datetime.now(datetime.timezone.utc).isoformat()}",
          f"- Git commit: {os.environ.get('GITHUB_SHA','?')}",
          f"- Package: {pkg.group(1) if pkg else '?'}", f"- Version name: {pkg.group(3) if pkg else '?'}", f"- Version code: {pkg.group(2) if pkg else '?'}",
          f"- APK SHA-256: {sha}", f"- Signing certificate SHA-256: {cert}", f"- Expected certificate: {expected} -> {'MATCH' if cert == expected else 'MISMATCH'}",
