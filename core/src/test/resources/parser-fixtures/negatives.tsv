@@ -1,0 +1,20 @@
+# Synthetic, invented SMS modelled on common Indian alert formats. Not real messages. Columns:
+# id	institution	segment	sender	kind	amount_minor	direction	mask	method	event	merchant_contains	body   ('-' = not asserted, \n = new line)
+otp-1	HDFC Bank	NEG	VM-HDFCBK	OTP	-	-	-	-	-	-	123456 is your OTP for txn of Rs.2,000.00 at AMAZON on HDFC Bank card ending 7712. OTPs are SECRET. DO NOT share OTP with anyone
+otp-2	ICICI Bank	NEG	VK-ICICIB	OTP	-	-	-	-	-	-	Dear Customer, 482910 is the One Time Password (OTP) for your transaction of INR 5,000.00 at FLIPKART. Valid for 10 mins. Do not share. -ICICI Bank
+otp-3	State Bank of India	NEG	AD-SBIINB	OTP	-	-	-	-	-	-	OTP for transfer of Rs 25,000 to A/c XX9910 is 739201. Do not share it with anyone. -SBI
+promo-loan-1	Bajaj Finserv	NEG	VM-BAJFIN	PROMOTIONAL	-	-	-	-	-	-	Congratulations! You are pre-approved for a Personal Loan up to Rs 5,00,000 credited instantly to your account. Apply now: bit.ly/xyz T&C
+promo-cashback	Paytm	NEG	VM-PAYTM	PROMOTIONAL	-	-	-	-	-	-	Get Rs.100 cashback on your next recharge of Rs.299 or more. Use code SAVE100. T&C apply
+promo-card-offer	HDFC Bank	NEG	VM-HDFCBK	PROMOTIONAL	-	-	-	-	-	-	Upgrade your card! Get an HDFC Bank credit card with a limit of Rs.3,00,000. Click to apply. T&C
+spam-fake-credit	unknown	NEG	+919812345678	NON_FINANCIAL	-	-	-	-	-	-	Dear user Rs.1000000 credited to your account. To claim click http://bit.ly/claimnow and verify KYC
+collect-request	Paytm	NEG	VM-PAYTM	REQUEST	-	-	-	-	-	-	Ramesh has requested money of Rs.500 on Paytm. Approve or decline in the Paytm app. Ignore if you don't know the sender
+mandate-setup	HDFC Bank	NEG	VM-HDFCBK	MANDATE	-	-	-	-	-	-	Your e-mandate of Rs.649.00 for NETFLIX has been successfully registered on HDFC Bank Card 7712. Amount will be debited monthly.
+bill-reminder	SBI Card	NEG	VM-SBICRD	REMINDER	-	-	-	-	-	-	Your SBI Credit Card ending 8824 statement is generated. Total amount due Rs.12,345.00, minimum due Rs.620.00. Payment due date 15-12-2026.
+upcoming-debit	ICICI Bank	NEG	VK-ICICIB	REMINDER	-	-	-	-	-	-	Reminder: An amount of INR 11,235.00 will be debited from your Acct XX312 on 05-Dec-26 towards your Loan EMI. Please maintain sufficient balance.
+balance-only	Federal Bank	NEG	VM-FEDBNK	BALANCE	-	-	-	-	-	-	Your A/c XX5560 balance as on 26-11-2026 is Rs 21,110.00. -Federal Bank
+failed-txn	Axis Bank	NEG	AD-AXISBK	FAILED	-	-	-	-	-	-	Transaction of INR 640.00 on Axis Bank Card XX4410 at ZOMATO has been declined due to insufficient limit.
+failed-upi	HDFC Bank	NEG	VM-HDFCBK	FAILED	-	-	-	-	-	-	Your UPI transaction of Rs.950.00 to GOOGLE PLAY has failed. Amount, if debited, will be reversed in 3 working days. Ref 632612345027
+personal-1	person	NEG	+919900112233	NON_FINANCIAL	-	-	-	-	-	-	Hi, are we meeting at 7 tonight? I paid 500 for the tickets, will send details
+delivery	Amazon	NEG	VM-AMAZON	NON_FINANCIAL	-	-	-	-	-	-	Your Amazon order of Rs.1,299 with 2 items has been delivered. Rate your experience: amzn.in/r/xyz
+kyc-phish	unknown	NEG	VM-ALERTS	NON_FINANCIAL	-	-	-	-	-	-	Your SBI account will be blocked today. Update PAN immediately at http://sbi-kyc-update.co to avoid suspension
+recharge-done	Jio (telecom)	NEG	VM-JIOINF	NON_FINANCIAL	-	-	-	-	-	-	Recharge of Rs.299 successful for Jio number 98XXXXXX12. Plan valid till 25-12-2026.

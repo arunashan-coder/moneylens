@@ -1,0 +1,6 @@
+# Synthetic, invented SMS modelled on common Indian alert formats. Not real messages. Columns:
+# id	institution	segment	sender	kind	amount_minor	direction	mask	method	event	merchant_contains	body   ('-' = not asserted, \n = new line)
+paytm-wallet-pay	Paytm	WALLET	VM-iPaytm	TRANSACTION	12000	DEBIT	-	-	-	-	Paid Rs.120 to Raju Tea Stall from Paytm Wallet. Ref: 632412345024. Balance: Rs.880
+phonepe-sent	PhonePe	UPI	VM-PHONPE	TRANSACTION	35000	DEBIT	-	UPI	-	-	Sent Rs.350 to Sharma Kirana using PhonePe UPI from HDFC Bank a/c XX4821. UPI Ref 632412345025
+amazonpay-debit	Amazon Pay	WALLET	VM-AMZPAY	TRANSACTION	29900	DEBIT	-	-	-	-	Rs.299.00 paid from your Amazon Pay balance for order 408-1234567-1234567. Balance Rs.701.00
+mobikwik-debit	MobiKwik (not in registry)	WALLET	VM-MOBIKW	TRANSACTION	15000	DEBIT	-	-	-	-	Rs.150 paid from MobiKwik wallet to Metro Smart Card. Txn ID 632512345026. Wallet balance Rs.350

@@ -1,0 +1,7 @@
+# Synthetic, invented SMS modelled on common Indian alert formats. Not real messages. Columns:
+# id	institution	segment	sender	kind	amount_minor	direction	mask	method	event	merchant_contains	body   ('-' = not asserted, \n = new line)
+cams-sip-alloted	CAMS	INVEST	VM-CAMSMF	TRANSACTION	500000	DEBIT	-	-	INVESTMENT	-	Dear Investor, your SIP purchase of Rs.5,000.00 in Parag Parikh Flexi Cap Fund-Direct Growth Folio 12345678 for NAV date 10-Nov-2026 has been processed. -CAMS
+kfin-redemption	KFintech	INVEST	VM-KFINTK	TRANSACTION	2000000	CREDIT	-	-	-	-	Dear Investor, redemption of Rs.20,000.00 from Axis Bluechip Fund Folio 9101112 has been processed and credited to your bank account on 24-11-2026. -KFintech
+zerodha-funds-added	Zerodha	INVEST	VM-ZERODH	TRANSACTION	2500000	CREDIT	-	-	-	-	Funds of Rs. 25,000.00 added to your Zerodha account XY1234 on 24-11-2026 via UPI.
+groww-sip	Groww	INVEST	VM-GROWWI	TRANSACTION	300000	DEBIT	-	-	INVESTMENT	-	Your SIP of Rs.3,000 in Nippon India Small Cap Fund has been placed successfully on 25-11-2026. -Groww
+lic-premium	LIC	INSURANCE	VM-LICIND	TRANSACTION	2452800	DEBIT	-	-	INSURANCE	-	Received with thanks Rs.24528.00 towards premium for policy no 912345678 on 25/11/2026. -LIC of India
