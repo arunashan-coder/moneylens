@@ -302,13 +302,20 @@ fun OnboardingScreen(onDone: () -> Unit, vm: ImportViewModel = hiltViewModel(), 
                 Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Get started") }
             }
             1 -> {
-                Text("Allow SMS access", style = MaterialTheme.typography.headlineMedium)
-                Text("Needed to read past bank alerts and catch new ones as they arrive.")
+                Text("How MoneyLens uses your SMS", style = MaterialTheme.typography.headlineMedium)
+                AppCard(Modifier.fillMaxWidth()) {
+                    Text(SMS_DISCLOSURE, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+                }
+                var showPolicy by remember { mutableStateOf(false) }
+                TextButton(onClick = { showPolicy = true }) { Text("Read the privacy policy") }
+                if (showPolicy) AlertDialog(onDismissRequest = { showPolicy = false }, title = { Text("Privacy policy") },
+                    text = { Text(PRIVACY_POLICY_SUMMARY, Modifier.verticalScroll(rememberScrollState())) },
+                    confirmButton = { TextButton(onClick = { showPolicy = false }) { Text("Close") } })
                 if (smsGranted) {
                     Text("SMS access granted.", color = fin.income)
                     Button(onClick = { step = 2 }, modifier = Modifier.fillMaxWidth()) { Text("Continue") }
                 } else {
-                    Button(onClick = { smsLauncher.launch(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)) }, modifier = Modifier.fillMaxWidth()) { Text("Allow SMS access") }
+                    Button(onClick = { smsLauncher.launch(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)) }, modifier = Modifier.fillMaxWidth()) { Text("Agree and allow SMS access") }
                     if (askedOnce) {
                         AppCard(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -320,7 +327,7 @@ fun OnboardingScreen(onDone: () -> Unit, vm: ImportViewModel = hiltViewModel(), 
                             }
                         }
                     }
-                    TextButton(onClick = { step = 2 }) { Text("Continue without SMS (manual entry only)") }
+                    TextButton(onClick = { step = 2 }) { Text("Don't allow (manual entry only)") }
                 }
             }
             2 -> {
@@ -363,3 +370,22 @@ fun OnboardingScreen(onDone: () -> Unit, vm: ImportViewModel = hiltViewModel(), 
 private fun hasSms(ctx: android.content.Context) =
     ContextCompat.checkSelfPermission(ctx, Manifest.permission.READ_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED &&
         ContextCompat.checkSelfPermission(ctx, Manifest.permission.RECEIVE_SMS) == android.content.pm.PackageManager.PERMISSION_GRANTED
+
+
+/** Prominent in-app disclosure shown before the SMS permission request (Google Play User Data policy). */
+const val SMS_DISCLOSURE =
+    "MoneyLens reads the SMS messages on this phone to find transaction alerts from banks, cards, UPI apps, lenders and investment services.\n\n" +
+    "• It reads your existing messages once to build your history, and new messages as they arrive, including when the app is closed.\n" +
+    "• From each alert it keeps the amount, date, the last digits of the account or card, the merchant or payee and the reference. The alert text itself is kept only if \"Keep SMS text\" is on (you can switch it off and erase stored text at any time).\n" +
+    "• OTPs, personal messages, promotions and other non-financial messages are checked on the phone and discarded. They are never stored.\n" +
+    "• Nothing is sent off your phone or shared with anyone. MoneyLens has no internet permission, no ads and no analytics.\n\n" +
+    "Tap \"Agree and allow\" to continue to Android's permission prompt, or \"Don't allow\" to use MoneyLens with manual entries only."
+
+const val PRIVACY_POLICY_SUMMARY =
+    "MoneyLens processes financial SMS alerts entirely on your phone to show your spending, income, transfers, investments and loan payments.\n\n" +
+    "Data used: SMS messages (read on the phone; only financial alerts are kept, as transactions), and details you add yourself.\n\n" +
+    "Storage: an encrypted database on this phone. Android cloud backup is disabled; encrypted backups are created only when you ask, protected by your passphrase, and saved where you choose.\n\n" +
+    "Sharing: none. This edition has no internet access and contains no advertising, analytics or crash-reporting software. Nothing is sold or transferred.\n\n" +
+    "Your control: you can delete any transaction, erase stored SMS text, export your data, or delete everything in Settings. Uninstalling removes all data from the phone.\n\n" +
+    "Security: app lock (fingerprint, face, screen lock or app PIN), screenshot protection, encrypted storage.\n\n" +
+    "The full policy is published with the app listing. Contact: the developer address shown on the store listing."
