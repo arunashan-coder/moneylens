@@ -4,12 +4,13 @@ Persistent log so development can resume in any later session. Update this file 
 
 ## Snapshot (16 Dec 2026, session 1)
 
-**Phase:** 1 (functional MVP), code complete, awaiting first CI compile and on-device acceptance.
+**Phase:** 1 (functional MVP), compiled and core-tested in CI; awaiting signed release build and on-device acceptance.
 
-**Honest status of verification**
-- The build environment used in session 1 could not reach Google's Maven repository, so the Android app has **not yet been compiled**. Compilation and all automated tests run in GitHub Actions on first push. Expect a short round of compile fixes.
-- Core engine tests are written (synthetic corpus of 26 messages, reconciliation, ledger, classifier, query parser) but **have not yet been executed**. Results will appear in the Actions run (`test-reports` artifact).
-- Nothing has been tested on the physical Vivo Fold5. Use the acceptance checklist in `INSTALL_VIVO.md`.
+**Verification status (CI run #1, 16 Dec 2026)**
+- App compiled successfully on GitHub Actions on the first run.
+- 28/28 core engine tests passed (corpus kinds, extraction, classification, reconciliation incl. HDFC same-amount case, ledger, security, query/periods). App unit tests (redactor, demo data) passed.
+- Run #1 had no signing secrets, so it produced a debug test APK only.
+- Not yet tested on the physical Vivo Fold5. Use the acceptance checklist in `INSTALL_VIVO.md`.
 
 ## Architecture decisions (ADR log)
 
@@ -33,7 +34,7 @@ Persistent log so development can resume in any later session. Update this file 
 - CI workflow that runs tests and builds signed/debug APKs.
 
 ## Next steps (in order)
-1. Create private GitHub repo, push, fix any compile errors from CI.
+1. Done: private repo arunashan-coder/moneylens, CI green. Remaining: add signing secrets so builds are release-signed.
 2. Install on the Fold5, run acceptance checklist, collect any unrecognised real SMS formats (anonymise before sharing).
 3. Tune parsers against real formats; add bank-specific parsers where the generic one struggles.
 4. Phase 2 items from `BACKLOG.md` (rules editor UI, budgets, subscriptions, statement import, encrypted backup and restore).

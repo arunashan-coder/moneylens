@@ -5,7 +5,7 @@ Status key: **Implemented** (code written, not yet compiled/tested), **Tested** 
 ## Must (Phase 1)
 | Feature | Status |
 |---|---|
-| Android project, CI build, installable APK | Implemented |
+| Android project, CI build, installable APK | Tested (compiles in CI) |
 | Permission onboarding incl. Android 15 restricted settings guidance | Implemented |
 | Historical SMS import (30d to all), progress, cancel, resume, summary | Implemented |
 | Real-time SMS receiver, multipart join | Implemented |
@@ -20,7 +20,7 @@ Status key: **Implemented** (code written, not yet compiled/tested), **Tested** 
 | Sync diagnostics screen | Implemented |
 | CSV and JSON export | Implemented |
 | App lock, screenshot block, privacy mode, no internet permission | Implemented |
-| Synthetic SMS test corpus and core tests | Implemented (pending first CI run) |
+| Synthetic SMS test corpus and core tests | Tested (28/28 passing, CI run #1) |
 
 ## Should (Phase 2)
 | Feature | Status |
