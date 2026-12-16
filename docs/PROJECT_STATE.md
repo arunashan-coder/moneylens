@@ -4,12 +4,12 @@ Persistent log so development can resume in any later session. Update this file 
 
 ## Snapshot (16 Dec 2026, session 1)
 
-**Phase:** 1 (functional MVP), compiled and core-tested in CI; awaiting signed release build and on-device acceptance.
+**Phase:** 1 (functional MVP), compiled, core-tested and release-signed in CI; awaiting on-device acceptance.
 
 **Verification status (CI run #1, 16 Dec 2026)**
 - App compiled successfully on GitHub Actions on the first run.
 - 28/28 core engine tests passed (corpus kinds, extraction, classification, reconciliation incl. HDFC same-amount case, ledger, security, query/periods). App unit tests (redactor, demo data) passed.
-- Run #1 had no signing secrets, so it produced a debug test APK only.
+- Run #1 had no signing secrets, so it produced a debug test APK only. Run #5 is the first signed release build (MoneyLens-apk-5); the workflow tolerates and strips extra text pasted around the keystore secret and verifies the key with keytool.
 - Not yet tested on the physical Vivo Fold5. Use the acceptance checklist in `INSTALL_VIVO.md`.
 
 ## Architecture decisions (ADR log)
@@ -34,7 +34,7 @@ Persistent log so development can resume in any later session. Update this file 
 - CI workflow that runs tests and builds signed/debug APKs.
 
 ## Next steps (in order)
-1. Done: private repo arunashan-coder/moneylens, CI green. Remaining: add signing secrets so builds are release-signed.
+1. Done: private repo arunashan-coder/moneylens, CI green. Signing secrets added; release builds signed from run #5.
 2. Install on the Fold5, run acceptance checklist, collect any unrecognised real SMS formats (anonymise before sharing).
 3. Tune parsers against real formats; add bank-specific parsers where the generic one struggles.
 4. Phase 2 items from `BACKLOG.md` (rules editor UI, budgets, subscriptions, statement import, encrypted backup and restore).
