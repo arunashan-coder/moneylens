@@ -12,10 +12,12 @@ import com.moneylens.core.Merchants
 import com.moneylens.core.Money
 import com.moneylens.core.Rule
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flatMapLatest
 import java.io.OutputStream
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class FinanceRepository(
     private val context: Context,
     val db: AppDatabase,
@@ -27,13 +29,16 @@ class FinanceRepository(
 
     // ---------- Observation ----------
     val settings: Flow<Settings> get() = prefs.settings
-    fun observeRange(r: DateRange): Flow<List<TransactionEntity>> = t.observeRange(r.startMillis(), r.endMillis())
-    fun observeRecent(n: Int) = t.observeRecent(n)
-    fun observeReview() = t.observeReview()
-    fun observeTxn(id: Long) = t.observe(id)
+    // Each data stream re-queries whenever DataEvents ticks (ingestion, edits, sync, app resume),
+    // in addition to Room's own change notifications.
+    private fun <T> refreshing(q: () -> Flow<T>): Flow<T> = DataEvents.tick.flatMapLatest { q() }
+    fun observeRange(r: DateRange): Flow<List<TransactionEntity>> = refreshing { t.observeRange(r.startMillis(), r.endMillis()) }
+    fun observeRecent(n: Int) = refreshing { t.observeRecent(n) }
+    fun observeReview() = refreshing { t.observeReview() }
+    fun observeTxn(id: Long) = refreshing { t.observe(id) }
     fun observeSources(id: Long) = db.sources().observeForTransaction(id)
     fun observeAudit(id: Long) = db.logs().observeAudit(id)
-    fun observeAccounts() = db.accounts().observeAll()
+    fun observeAccounts() = refreshing { db.accounts().observeAll() }
     fun observeAccountTxns(id: Long) = t.observeForAccount(id)
     fun observeCustomCategories() = db.knowledge().observeCategories()
     fun observeStatusCounts() = db.sources().observeStatusCounts()
@@ -106,13 +111,97 @@ class FinanceRepository(
         val txn = t.get(id) ?: return@withTransaction
         t.update(change(txn).copy(updatedAt = now(), userEdited = true))
         audit(id, action, detail)
+        DataEvents.bump()
     }
 
     suspend fun setNotes(id: Long, notes: String) = update(id, "NOTE", "Notes updated") { it.copy(notes = notes.ifBlank { null }) }
     suspend fun setTags(id: Long, tags: String) = update(id, "TAGS", "Tags: $tags") { it.copy(tags = tags) }
     suspend fun setContext(id: Long, ctx: String?) = update(id, "CONTEXT", "Context: ${ctx ?: "none"}") { it.copy(context = ctx) }
     suspend fun setExcluded(id: Long, v: Boolean) = update(id, if (v) "EXCLUDED" else "RESTORED", if (v) "Excluded from reports" else "Included in reports again") { it.copy(excluded = v) }
-    suspend fun markReviewed(id: Long) = update(id, "REVIEWED", "Confirmed as correct") { it.copy(reviewReason = null, confidence = maxOf(it.confidence, 90)) }
+    suspend fun markReviewed(id: Long) = update(id, "REVIEWED", "Confirmed as correct") {
+        val wasHeld = it.reviewReason in setOf(ReviewReason.UNTRUSTED_SENDER, ReviewReason.SUSPECTED_SPAM)
+        it.copy(reviewReason = null, confidence = maxOf(it.confidence, 90), excluded = if (wasHeld) false else it.excluded)
+    }
+
+    /**
+     * Deletes a transaction (e.g. a fake alert). Its source message keeps its fingerprint marked
+     * DELETED so a later inbox scan does not add it back. Anything linked to it is unlinked.
+     */
+    suspend fun deleteTransaction(id: Long) = db.withTransaction {
+        val txn = t.get(id) ?: return@withTransaction
+        db.sources().markDeleted(id)
+        t.detachLinksTo(id)
+        t.delete(id)
+        audit(null, "DELETED", "Deleted #$id: ${txn.displayName()} ${Money.format(txn.amountMinor, txn.currency)} on ${time(txn.txnTime)}")
+        DataEvents.bump()
+    }
+
+    data class RecheckReport(val heldAsSpam: Int, val cardSettlements: Int, val ownTransfers: Int) {
+        fun text() = "Re-check complete: $heldAsSpam possible fake alert(s) taken out of totals, $cardSettlements card bill payment(s) and $ownTransfers own-account transfer(s) corrected."
+    }
+
+    /**
+     * Re-applies the latest rules to transactions you have not edited yourself: removes fake alerts
+     * from totals, recognises payments to your own cards/accounts, and pairs card bill payments.
+     */
+    suspend fun recheckAll(): RecheckReport {
+        val classifier = ingestion.classifier()
+        var spam = 0; var cards = 0; var transfers = 0
+        val now = now()
+        for (x in t.all()) {
+            if (x.userEdited || x.source != "SMS" || x.isLinkedDuplicate) continue
+            val src = db.sources().primaryFor(x.id) ?: continue
+            val body = src.body ?: continue
+            val kind = com.moneylens.core.MessageClassifier.classify(body)
+            if (kind != com.moneylens.core.MessageKind.TRANSACTION) {
+                if (!x.excluded) {
+                    t.update(x.copy(excluded = true, reviewReason = ReviewReason.SUSPECTED_SPAM, updatedAt = now,
+                        explanation = x.explanation + "\nRe-check: looks like a promotional or fake alert (${kind.name.lowercase()}); not counted until you confirm"))
+                    audit(x.id, "HELD_AS_SPAM", "Taken out of totals by re-check")
+                    spam++
+                }
+                continue
+            }
+            val out = com.moneylens.core.ParserRegistry.process(com.moneylens.core.RawSms(src.sender ?: "", body, src.receivedAt))
+            val parsed = (out as? com.moneylens.core.ParserRegistry.Outcome.Transaction)?.parsed ?: continue
+            val unverifiable = parsed.institution == null && parsed.accountMask == null && parsed.reference == null
+            if ((!parsed.senderTrusted || (unverifiable && parsed.direction == Direction.CREDIT)) && !x.excluded) {
+                t.update(x.copy(excluded = true, reviewReason = if (!parsed.senderTrusted) ReviewReason.UNTRUSTED_SENDER else ReviewReason.SUSPECTED_SPAM,
+                    updatedAt = now, explanation = x.explanation + "\nRe-check: sender or account could not be verified; not counted until you confirm"))
+                spam++
+                continue
+            }
+            val c = classifier.classify(parsed)
+            if (c.eventType != x.event() && c.eventType in setOf(EventType.CARD_SETTLEMENT, EventType.INTERNAL_TRANSFER)) {
+                t.update(x.copy(eventType = c.eventType.name, categoryId = Categories.defaultFor(c.eventType, parsed.direction), reviewReason = null,
+                    updatedAt = now, explanation = x.explanation + "\nRe-check: " + c.reasons.firstOrNull { it.contains("own") }.orEmpty()))
+                audit(x.id, "RECHECKED", "Now ${c.eventType.label}")
+                if (c.eventType == EventType.CARD_SETTLEMENT) cards++ else transfers++
+            }
+        }
+        // Pair card "payment received" credits with the bank debits that paid them.
+        val all = t.all()
+        val cardTypes = setOf("CREDIT_CARD", "CARD_UNKNOWN")
+        val used = HashSet<Long>()
+        for (r in all.filter { it.event() == EventType.CARD_SETTLEMENT && it.direction == "CREDIT" && it.accountType in cardTypes }) {
+            val debit = all.filter { d ->
+                d.id !in used && d.direction == "DEBIT" && d.accountType !in cardTypes && d.amountMinor == r.amountMinor &&
+                    !d.userEdited && !d.isLinkedDuplicate && kotlin.math.abs(d.txnTime - r.txnTime) <= 2 * 86_400_000L &&
+                    d.event() !in setOf(EventType.INTERNAL_TRANSFER, EventType.INVESTMENT, EventType.CASH_WITHDRAWAL)
+            }.minByOrNull { kotlin.math.abs(it.txnTime - r.txnTime) } ?: continue
+            used += debit.id
+            if (debit.event() != EventType.CARD_SETTLEMENT) {
+                t.update(debit.copy(eventType = EventType.CARD_SETTLEMENT.name, categoryId = "transfers.card_settlement", reviewReason = null,
+                    linkedId = r.id, linkType = "CARD_SETTLEMENT_PAIR", updatedAt = now,
+                    explanation = debit.explanation + "\nRe-check: your card issuer confirmed a payment of this amount, so this is a card bill payment, not spending"))
+                audit(debit.id, "RECHECKED", "Card bill payment (paired with card credit #${r.id})")
+                cards++
+            }
+            if (!r.isLinkedDuplicate) t.update(r.copy(isLinkedDuplicate = true, linkedId = debit.id, linkType = "CARD_SETTLEMENT_PAIR", updatedAt = now))
+        }
+        DataEvents.bump()
+        return RecheckReport(spam, cards, transfers)
+    }
 
     /** Duplicate review: merge (hide from totals, keep the record) or confirm both are real. Reversible. */
     suspend fun resolveDuplicate(id: Long, isDuplicate: Boolean) = db.withTransaction {
@@ -229,6 +318,102 @@ class FinanceRepository(
             }
         }
         return rows.size
+    }
+
+    /**
+     * Excel workbook: Transactions, Bank SMS (what MoneyLens stored and how it read each one),
+     * Accounts, and optionally an Inbox audit of every message from business senders with the
+     * verdict MoneyLens gives it today. Personal messages (from phone numbers) are never exported;
+     * OTP texts are hidden.
+     */
+    suspend fun exportXlsx(out: OutputStream, inbox: com.moneylens.app.ingest.SmsInbox?, progress: (String) -> Unit = {}): Int {
+        val rows = t.all().sortedBy { it.txnTime }
+        val custom = db.knowledge().categories()
+        val accounts = db.accounts().all().associateBy { it.id }
+        val byId = rows.associateBy { it.id }
+        val date = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+        val clock = DateTimeFormatter.ofPattern("HH:mm")
+        fun d(ms: Long) = Instant.ofEpochMilli(ms).atZone(com.moneylens.core.DateParsing.IST).format(date)
+        fun c(ms: Long) = Instant.ofEpochMilli(ms).atZone(com.moneylens.core.DateParsing.IST).format(clock)
+        XlsxWriter(out).use { x ->
+            progress("Writing transactions")
+            x.startSheet("Transactions", listOf("ID", "Date", "Time", "Amount", "Currency", "Direction", "Nature", "Category", "Category group",
+                "Merchant", "As written in SMS", "Institution", "Account", "Account name", "Account type", "Method", "Reference", "UPI ID",
+                "Counted in totals", "Review flag", "Linked to", "Link type", "Notes", "Tags", "Context", "Confidence %", "Source", "Explanation"),
+                listOf(7, 11, 7, 12, 8, 9, 22, 24, 22, 26, 30, 18, 9, 18, 14, 10, 16, 22, 9, 22, 9, 18, 20, 14, 12, 9, 8, 60))
+            for (r in rows) {
+                val counted = !r.excluded && !r.isLinkedDuplicate && r.status != "FAILED"
+                x.row(x.text(r.id, d(r.txnTime), c(r.txnTime), XlsxWriter.amount(r.amountMinor), r.currency,
+                    if (r.direction == "DEBIT") "Out" else "In", r.event().label, categoryName(r.categoryId, custom),
+                    Categories.name(Categories.parentOf(r.categoryId)), r.displayName(), r.merchantRaw, r.institution,
+                    r.accountMask?.let { "XX$it" }, r.accountId?.let { accounts[it]?.displayName }, r.accountType, r.method, r.reference, r.upiId,
+                    if (counted) "Yes" else "No", r.reviewReason?.let { ReviewReason.label(it) }, r.linkedId, r.linkType,
+                    r.notes, r.tags, r.context, r.confidence, r.source, r.explanation.replace("\n", " | ")))
+            }
+            progress("Writing bank messages")
+            x.startSheet("Bank SMS", listOf("Received date", "Time", "Sender", "MoneyLens verdict", "Message type", "Transaction ID",
+                "Amount", "Direction", "Nature", "Merchant", "Message text", "Note"),
+                listOf(11, 7, 12, 14, 14, 9, 12, 9, 22, 24, 90, 40))
+            for (m in db.sources().allStored()) {
+                val tx = m.transactionId?.let { byId[it] }
+                x.row(x.text(d(m.receivedAt), c(m.receivedAt), m.sender, verdict(m.status), m.kind.lowercase(), m.transactionId,
+                    tx?.let { XlsxWriter.amount(it.amountMinor) }, tx?.let { if (it.direction == "DEBIT") "Out" else "In" },
+                    tx?.event()?.label, tx?.displayName(), m.body ?: "(text not kept: retention setting)", m.note))
+            }
+            x.startSheet("Accounts", listOf("Institution", "Account", "Type", "Name", "Last reported balance", "Balance date", "First seen", "Last seen"),
+                listOf(22, 10, 18, 20, 16, 12, 12, 12))
+            for (a in accounts.values.sortedBy { it.institution }) {
+                x.row(x.text(a.institution, "XX${a.mask}", a.type, a.displayName, a.lastBalanceMinor?.let { XlsxWriter.amount(it) },
+                    a.lastBalanceAt?.let { d(it) }, d(a.firstSeen), d(a.lastSeen)))
+            }
+            if (inbox != null && inbox.hasReadPermission()) {
+                progress("Reading SMS inbox")
+                x.startSheet("Inbox audit", listOf("Received date", "Time", "Sender", "What MoneyLens sees", "In MoneyLens?", "Amount", "Direction",
+                    "Merchant / counterparty", "Account", "Reference", "Message text"),
+                    listOf(11, 7, 12, 22, 12, 12, 9, 26, 9, 16, 90))
+                var n = 0
+                inbox.read(0L, 500) { batch ->
+                    for (sms in batch) {
+                        val s0 = sms.sender.replace(" ", "")
+                        if (Regex("""^\+?\d{8,14}$""").matches(s0)) continue // personal: never exported
+                        val o = com.moneylens.core.ParserRegistry.process(sms)
+                        val (what, p) = when (o) {
+                            is com.moneylens.core.ParserRegistry.Outcome.Transaction -> "Transaction" to o.parsed
+                            is com.moneylens.core.ParserRegistry.Outcome.Ignored -> (when (o.kind) {
+                                com.moneylens.core.MessageKind.OTP -> "OTP (skipped)"
+                                com.moneylens.core.MessageKind.PROMOTIONAL -> "Promotional / possible fake (skipped)"
+                                com.moneylens.core.MessageKind.REQUEST -> "Payment request (skipped)"
+                                else -> "Not financial (skipped)"
+                            }) to null
+                            is com.moneylens.core.ParserRegistry.Outcome.Info -> "Info: ${o.kind.name.lowercase()}" to null
+                            is com.moneylens.core.ParserRegistry.Outcome.Unparsed -> "Not understood" to null
+                        }
+                        val fp = com.moneylens.core.Reconciler.fingerprint(sms.sender, sms.body, sms.receivedAt)
+                        val known = db.sources().exists(fp) || db.sources().findContent(
+                            com.moneylens.core.Reconciler.contentFingerprint(sms.sender, sms.body), sms.receivedAt - 15 * 60_000, sms.receivedAt + 15 * 60_000) != null
+                        val body = if (o is com.moneylens.core.ParserRegistry.Outcome.Ignored && o.kind == com.moneylens.core.MessageKind.OTP) "(OTP text hidden)"
+                            else com.moneylens.app.ingest.Redactor.redact(sms.body)
+                        x.row(x.text(d(sms.receivedAt), c(sms.receivedAt), sms.sender, what, if (known) "Yes" else "No",
+                            p?.let { XlsxWriter.amount(it.amountMinor) }, p?.let { if (it.direction == Direction.DEBIT) "Out" else "In" },
+                            p?.merchantRaw, p?.accountMask?.let { "XX$it" }, p?.reference, body))
+                        n++
+                    }
+                    progress("Inbox audit: $n messages")
+                    true
+                }
+            }
+        }
+        return rows.size
+    }
+
+    private fun verdict(status: String) = when (status) {
+        "PARSED" -> "Transaction"
+        "LINKED" -> "Same payment as another alert"
+        "DUPLICATE" -> "Exact duplicate"
+        "INFO" -> "Information only"
+        "UNPARSED" -> "Not understood"
+        "DELETED" -> "Deleted by you"
+        else -> status.lowercase()
     }
 
     suspend fun exportJson(out: OutputStream): Int {

@@ -50,7 +50,7 @@ object ParserRegistry {
 
 object GenericIndianParser : SmsParser {
     override val id = "generic-in"
-    override val version = 1
+    override val version = 2
 
     override fun canHandle(sender: Institutions.SenderInfo, body: String) = true
 
@@ -129,6 +129,12 @@ object GenericIndianParser : SmsParser {
         return null to type
     }
 
+    private val anyMask = Regex("""(?i)(?:\b(?:xx+|x)|\*+|ending\s*(?:with|in)?\s*|(?:card|a/c|acct|account|cc)\s*(?:no\.?)?\s*)(\d{4})\b""")
+
+    /** All 4-digit masked numbers mentioned other than the transaction's own account. */
+    fun mentioned(body: String, own: String?): List<String> =
+        anyMask.findAll(body).map { it.groupValues[1] }.filter { it != own && (own == null || !own.endsWith(it)) }.distinct().toList()
+
     fun findBalance(body: String): Long? {
         val m = balancePattern.findAll(body).firstOrNull { !it.value.lowercase().contains("lim") } ?: return null
         return Money.parseMinor(m.groupValues[1])
@@ -196,7 +202,7 @@ object GenericIndianParser : SmsParser {
         if (has("""\b(lic\b|lic of india|insurance|premium|policy no)""")) h += Hint.INSURANCE
         if (has("""payment\s+(of\s+.{0,40}\s+)?(has been\s+)?received\s+(on|towards|for)\s+(your\s+)?.{0,30}credit\s*card""") ||
             (direction == Direction.CREDIT && has("""credit\s*card""") && has("""\b(payment|thank you)"""))) h += Hint.CARD_PAYMENT_RECEIVED
-        if (direction == Direction.DEBIT && has("""(credit\s*card|\bcc\b)\s*(bill|payment|pymt|dues)|(to|towards)\s+.{0,25}credit\s*card|cred\.club|\bcred\b|cardpay|ccpay|cc\s*payment|billdesk\*?.{0,10}card""")) h += Hint.CARD_BILL_PAYMENT
+        if (direction == Direction.DEBIT && has("""(credit\s*card|\bcc\b)\s*(bill|payment|pymt|dues|a/c|no)|(to|towards|for)\s+.{0,30}credit\s*card|credit\s*card\s*(ending|xx|no)|cred\.club|@cred|\bcred\b|dreamplug|cardpay|ccpay|cc\s*pay|ccbill|card\s*bill|hdfccc|hdfcbankcc|sbicard|sbi\s*card|axiscc|axis\s*bank\s*credit|icicicc|icici\s*bank\s*credit\s*card|amex|kotakcc|idfccc|onecard|bbps.{0,20}card|autopay.{0,20}card|billdesk\*?.{0,12}(card|cc)""")) h += Hint.CARD_BILL_PAYMENT
         if (has("""\b(fixed deposit|\bfd\b|term deposit|\btd\b\s*(a/c|no|opened|booked)|deposit (booked|opened))""")) h += Hint.FIXED_DEPOSIT
         if (has("""\b(gst|tds|income tax|oltas|tin-nsdl|cbdt|tax payment|advance tax|challan)\b""")) h += Hint.TAX
         if (has("""\b(charges|chrg|chgs|fee|amc|annual fee|penal|gst on|late payment)\b""") && direction == Direction.DEBIT) h += Hint.BANK_CHARGE
@@ -276,6 +282,7 @@ object GenericIndianParser : SmsParser {
             parserVersion = version,
             hints = h,
             trace = trace,
+            mentionedMasks = mentioned(flat, mask),
         )
     }
 }

@@ -70,6 +70,8 @@ data class ParsedTransaction(
     val parserVersion: Int,
     val hints: Set<Hint>,
     val trace: List<String>,
+    /** Other masked account/card numbers mentioned in the text (e.g. the card being paid). */
+    val mentionedMasks: List<String> = emptyList(),
 )
 
 /** Semantic hints spotted by the extractor and used by the classifier. */

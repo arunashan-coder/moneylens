@@ -56,6 +56,7 @@ private fun <T> kotlinx.coroutines.flow.Flow<T>.stateIn(vm: ViewModel, initial: 
 class MainViewModel @Inject constructor(private val repo: FinanceRepository) : ViewModel() {
     val settings: StateFlow<Settings?> = repo.settings.map<Settings, Settings?> { it }.stateIn(this, null)
     fun finishOnboarding() = viewModelScope.launch { repo.prefs.setOnboardingDone(true) }
+    suspend fun settingsOnce(): Settings = repo.prefs.snapshot()
 }
 
 // ------------------------------------------------------------------ Home
@@ -234,6 +235,7 @@ class DetailViewModel @Inject constructor(val repo: FinanceRepository, handle: S
     fun transfer(accept: Boolean) = viewModelScope.launch { repo.resolveTransfer(id, accept) }
     fun markTransfer() = viewModelScope.launch { repo.markAsInternalTransfer(id) }
     fun reviewed() = viewModelScope.launch { repo.markReviewed(id) }
+    fun delete(then: () -> Unit) = viewModelScope.launch { repo.deleteTransaction(id); then() }
     fun newCategory(parent: String, name: String, then: (String) -> Unit) = viewModelScope.launch { then(repo.addCustomCategory(parent, name)) }
     fun rule(contains: String, categoryId: String, event: EventType?) = viewModelScope.launch {
         repo.addMerchantRule("Merchant contains \"$contains\"", contains, categoryId, event)
@@ -255,6 +257,7 @@ class ReviewViewModel @Inject constructor(val repo: FinanceRepository) : ViewMod
     fun duplicate(id: Long, isDup: Boolean) = viewModelScope.launch { repo.resolveDuplicate(id, isDup) }
     fun transfer(id: Long, accept: Boolean) = viewModelScope.launch { repo.resolveTransfer(id, accept) }
     fun ok(id: Long) = viewModelScope.launch { repo.markReviewed(id) }
+    fun delete(id: Long) = viewModelScope.launch { repo.deleteTransaction(id) }
     fun categorise(id: Long, cat: String, remember: Boolean) = viewModelScope.launch { repo.recategorise(id, cat, null, remember, remember) }
 }
 
@@ -393,7 +396,9 @@ class DiagnosticsViewModel @Inject constructor(val repo: FinanceRepository, @App
     val reconcile: StateFlow<List<WorkInfo>> = WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(Sync.RECONCILE).stateIn(this, emptyList())
 
     fun refresh() { health.value = check() }
-    fun syncNow() { Sync.reconcileNow(ctx); refresh() }
+    fun syncNow() { Sync.reconcileNow(ctx); com.moneylens.app.data.DataEvents.bump(); refresh() }
+    val recheckWork: StateFlow<List<WorkInfo>> = WorkManager.getInstance(ctx).getWorkInfosForUniqueWorkFlow(Sync.RECHECK).stateIn(this, emptyList())
+    fun recheck() = Sync.recheck(ctx)
 
     private fun check(): Health {
         val inbox = SmsInbox(ctx)
@@ -440,6 +445,24 @@ class SettingsViewModel @Inject constructor(val repo: FinanceRepository, @Applic
     }
 
     fun startImport(sinceMillis: Long) = Sync.startImport(ctx, sinceMillis)
+
+    val exporting = MutableStateFlow<String?>(null)
+    fun exportExcel(uri: Uri, includeInbox: Boolean) = viewModelScope.launch {
+        exporting.value = "Preparing…"
+        val n = try {
+            withContext(Dispatchers.IO) {
+                ctx.contentResolver.openOutputStream(uri)?.use { out ->
+                    repo.exportXlsx(out, if (includeInbox) SmsInbox(ctx) else null) { exporting.value = it }
+                } ?: -1
+            }
+        } catch (e: Exception) { -2 }
+        exporting.value = null
+        message.value = when {
+            n >= 0 -> "Excel file saved: $n transactions" + (if (includeInbox) ", plus every bank/business SMS in your inbox with MoneyLens's reading of it." else ".")
+            n == -1 -> "Export failed: could not open the file."
+            else -> "Export failed. Please try again."
+        }
+    }
 }
 
 @HiltViewModel

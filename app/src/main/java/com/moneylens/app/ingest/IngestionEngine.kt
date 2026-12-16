@@ -64,7 +64,13 @@ class IngestionEngine(private val db: AppDatabase, private val prefs: Prefs) {
         val overrides = k.overrides().associate { o ->
             o.merchantKey to Classifier.MerchantOverride(o.categoryId, o.eventType?.let { runCatching { EventType.valueOf(it) }.getOrNull() }, o.displayName)
         }
-        return Classifier(Classifier.Settings(s.ownerNames, s.familyNames, s.countFamilyAsExpense), rules, overrides)
+        val accts = db.accounts().all()
+        val cardTypes = setOf(AccountType.CREDIT_CARD.name, AccountType.CARD_UNKNOWN.name)
+        return Classifier(Classifier.Settings(
+            ownerNames = s.ownerNames, familyNames = s.familyNames, countFamilyTransfersAsExpense = s.countFamilyAsExpense,
+            ownedCardMasks = accts.filter { it.type in cardTypes }.map { it.mask }.toSet(),
+            ownedAccountMasks = accts.filter { it.type !in cardTypes }.map { it.mask }.toSet(),
+        ), rules, overrides)
     }
 
     suspend fun ingest(
@@ -86,6 +92,7 @@ class IngestionEngine(private val db: AppDatabase, private val prefs: Prefs) {
                 prefs.setLastError("Ingestion error: ${e.javaClass.simpleName}")
             }
         }
+        if (stats.created + stats.linked > 0) com.moneylens.app.data.DataEvents.bump()
         if (log && (stats.scanned > 0)) {
             db.logs().sync(SyncLogEntity(at = System.currentTimeMillis(), kind = origin, scanned = stats.scanned, created = stats.created,
                 linked = stats.linked, duplicates = stats.duplicates, ignored = stats.ignored, failed = stats.failed, message = null))
@@ -204,13 +211,16 @@ class IngestionEngine(private val db: AppDatabase, private val prefs: Prefs) {
                     }
                 }
                 Reconciler.Level.CARD_SETTLEMENT_PAIR -> if (other != null) {
-                    // Count the settlement once: the card-side confirmation is linked to the bank debit.
+                    // Count the settlement once: the card-side confirmation is linked to the bank debit,
+                    // and the bank debit is labelled a card bill payment (not spending).
                     if (parsed.direction == Direction.CREDIT) {
                         txn = txn.copy(isLinkedDuplicate = true, linkedId = other.id, linkType = "CARD_SETTLEMENT_PAIR", explanation = txn.explanation + "\n" + note)
-                    } else {
-                        db.transactions().update(other.copy(isLinkedDuplicate = true, linkType = "CARD_SETTLEMENT_PAIR", updatedAt = now,
+                        if (!other.userEdited) db.transactions().update(other.copy(eventType = EventType.CARD_SETTLEMENT.name,
+                            categoryId = "transfers.card_settlement", reviewReason = null, updatedAt = now,
                             explanation = other.explanation + "\n" + note))
-                        txn = txn.copy(linkType = "CARD_SETTLEMENT_PAIR", explanation = txn.explanation + "\n" + note)
+                    } else {
+                        txn = txn.copy(eventType = EventType.CARD_SETTLEMENT.name, categoryId = "transfers.card_settlement",
+                            linkType = "CARD_SETTLEMENT_PAIR", explanation = txn.explanation + "\n" + note)
                     }
                 }
                 Reconciler.Level.REFUND_OF -> if (other != null) {
@@ -219,6 +229,13 @@ class IngestionEngine(private val db: AppDatabase, private val prefs: Prefs) {
                         explanation = txn.explanation + "\n" + note)
                 }
                 Reconciler.Level.NEW -> Unit
+            }
+            // Unverifiable alerts are kept for you to see but NOT counted until you confirm them.
+            val unverifiable = parsed.institution == null && parsed.accountMask == null && parsed.reference == null
+            if (!parsed.senderTrusted || (unverifiable && parsed.direction == Direction.CREDIT)) {
+                txn = txn.copy(excluded = true, reviewReason = if (!parsed.senderTrusted) ReviewReason.UNTRUSTED_SENDER else ReviewReason.SUSPECTED_SPAM,
+                    explanation = txn.explanation + "\nNot counted in totals until you confirm it: " +
+                        (if (!parsed.senderTrusted) "sent from a phone number, not a bank" else "no bank, account number or reference could be identified"))
             }
             if (txn.reviewReason == null) {
                 txn = txn.copy(reviewReason = when {

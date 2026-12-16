@@ -56,6 +56,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moneylens.app.ingest.Sync
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.launch
 import com.moneylens.app.ui.screens.AccountsScreen
 import com.moneylens.app.ui.screens.AssistantScreen
 import com.moneylens.app.ui.screens.DetailScreen
@@ -115,6 +117,12 @@ class MainActivity : FragmentActivity() {
         // Lock again after a minute in the background. Folding/unfolding does not count.
         if (backgroundedAt != 0L && SystemClock.elapsedRealtime() - backgroundedAt > lockAfterMs) unlocked = false
         Sync.reconcileNow(this) // catch up on anything missed while closed
+        com.moneylens.app.data.DataEvents.bump()
+        // One-time clean-up of existing data when the rules have improved since the last check.
+        lifecycleScope.launch {
+            val s = vm.settingsOnce()
+            if (s.onboardingDone && s.recheckedVersion < Sync.RECHECK_VERSION) Sync.recheck(this@MainActivity)
+        }
     }
 
     override fun onStop() {

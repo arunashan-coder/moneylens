@@ -42,6 +42,7 @@ object MessageClassifier {
         if (promo.containsMatchIn(text) && !Regex("""(?i)\b(debited|credited|spent|withdrawn|a/c|acct|card (x|ending|no)|ref(\s*no)?)\b""").containsMatchIn(text)) {
             return MessageKind.PROMOTIONAL
         }
+        if (looksLikeScamOrPromo(text)) return MessageKind.PROMOTIONAL
         if (!verb) {
             return if (balanceOnly.containsMatchIn(text)) MessageKind.BALANCE else MessageKind.NON_FINANCIAL
         }
@@ -49,5 +50,26 @@ object MessageClassifier {
         if (Regex("""(?i)\b(voucher|reward points|coupon|scratch card)\b""").containsMatchIn(text) &&
             !Regex("""(?i)\b(debited|credited|spent)\b""").containsMatchIn(text)) return MessageKind.PROMOTIONAL
         return MessageKind.TRANSACTION
+    }
+
+    private val link = Regex("""(?i)(https?://|www\.|bit\.ly|tinyurl|\.ly/|\.me/|wa\.me|t\.me/|\b[a-z0-9-]+\.(com|in|xyz|top|club|link|online|site|info)/\S*)""")
+    private val lure = Regex("""(?i)\b(claim|withdraw|redeem|activate|unlock|verify|kyc|lottery|jackpot|lucky|winner|won|prize|congrat\w*|reward|bonus|gift|free|kbc|approved|sanctioned|eligible|pre-?approved|instant|limited time|expires?|hurry|apply|click|tap|download|install|call now|whatsapp)\b""")
+    private val maskedAccount = Regex("""(?i)(a/c|acct|account|card|\bac\b)[^\n]{0,15}?(x+|\*+)\s*\d{3,6}|\b(xx+|\*{2,})\d{3,6}\b|\b(card|a/c|acct|account)\s*(no\.?)?\s*\d{4}\b|ending\s*(with|in)?\s*\d{4}""")
+    private val reference = Regex("""(?i)\b(ref|utr|rrn|upi|imps|neft)\b[^\n]{0,12}\d{6,}""")
+
+    /**
+     * Fake "credited" alerts (lottery, wallet bonus, loan "credited", KYC bait) share a shape:
+     * a lure word or a link, and no masked account number or transaction reference. Genuine bank
+     * alerts almost always carry a masked account/card and often a reference.
+     */
+    fun looksLikeScamOrPromo(text: String): Boolean {
+        val hasMask = maskedAccount.containsMatchIn(text)
+        val hasRef = reference.containsMatchIn(text)
+        val hasLink = link.containsMatchIn(text)
+        val hasLure = lure.containsMatchIn(text)
+        if (!hasMask && !hasRef && (hasLink || hasLure)) return true
+        // Even with a mask, lottery/claim language plus a link is never a bank alert.
+        if (hasLink && Regex("""(?i)\b(claim|withdraw|redeem|lottery|jackpot|winner|won|prize|kbc|bonus)\b""").containsMatchIn(text)) return true
+        return false
     }
 }

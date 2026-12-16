@@ -55,13 +55,21 @@ object ReviewReason {
     const val UNCATEGORISED = "UNCATEGORISED"
     const val LOW_CONFIDENCE = "LOW_CONFIDENCE"
     const val UNTRUSTED_SENDER = "UNTRUSTED_SENDER"
+    const val SUSPECTED_SPAM = "SUSPECTED_SPAM"
 
     fun label(r: String?): String = when (r) {
         PROBABLE_DUPLICATE -> "Possible duplicate"
         TRANSFER_SUGGESTED -> "Possible own-account transfer"
         UNCATEGORISED -> "Needs a category"
         LOW_CONFIDENCE -> "Please confirm"
-        UNTRUSTED_SENDER -> "Unverified sender"
+        UNTRUSTED_SENDER -> "Unverified sender: not counted"
+        SUSPECTED_SPAM -> "Possible fake alert: not counted"
         else -> "Review"
     }
+}
+
+/** Bumped after every ingestion/edit so every screen re-reads, as a backstop to Room's own change tracking. */
+object DataEvents {
+    val tick = kotlinx.coroutines.flow.MutableStateFlow(0L)
+    fun bump() { tick.value = System.nanoTime() }
 }

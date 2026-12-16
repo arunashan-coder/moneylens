@@ -54,6 +54,16 @@ interface SourceDao {
 
     @Query("UPDATE source_messages SET body = NULL")
     suspend fun clearBodies()
+
+    @Query("SELECT * FROM source_messages WHERE transactionId = :txnId AND status = 'PARSED' LIMIT 1")
+    suspend fun primaryFor(txnId: Long): SourceMessageEntity?
+
+    /** Keeps the fingerprint (so a re-scan never re-adds it) but detaches it from the deleted transaction. */
+    @Query("UPDATE source_messages SET status = 'DELETED', transactionId = NULL WHERE transactionId = :txnId")
+    suspend fun markDeleted(txnId: Long)
+
+    @Query("SELECT * FROM source_messages WHERE status != 'IGNORED' ORDER BY receivedAt")
+    suspend fun allStored(): List<SourceMessageEntity>
 }
 
 @Dao
@@ -105,6 +115,12 @@ interface TransactionDao {
 
     @Query("SELECT MAX(createdAt) FROM transactions WHERE source = 'SMS'")
     fun observeLastCreated(): Flow<Long?>
+
+    @Query("DELETE FROM transactions WHERE id = :id")
+    suspend fun delete(id: Long)
+
+    @Query("UPDATE transactions SET linkedId = NULL, linkType = NULL, isLinkedDuplicate = 0 WHERE linkedId = :id")
+    suspend fun detachLinksTo(id: Long)
 
     @Query("DELETE FROM transactions WHERE isDemo = 1")
     suspend fun deleteDemo()

@@ -32,6 +32,8 @@ data class Settings(
     val importStart: Long? = null,
     val lastImportSummary: String? = null,
     val lastError: String? = null,
+    val recheckedVersion: Int = 0,
+    val lastRecheckSummary: String? = null,
 )
 
 class Prefs(private val context: Context) {
@@ -52,6 +54,8 @@ class Prefs(private val context: Context) {
         val importStart = longPreferencesKey("import_start")
         val importSummary = stringPreferencesKey("import_summary")
         val lastError = stringPreferencesKey("last_error")
+        val rechecked = androidx.datastore.preferences.core.intPreferencesKey("rechecked_version")
+        val recheckSummary = stringPreferencesKey("recheck_summary")
     }
 
     private fun split(s: String?) = s?.split('\n')?.map { it.trim() }?.filter { it.isNotEmpty() } ?: emptyList()
@@ -74,6 +78,8 @@ class Prefs(private val context: Context) {
             importStart = p[K.importStart],
             lastImportSummary = p[K.importSummary],
             lastError = p[K.lastError],
+            recheckedVersion = p[K.rechecked] ?: 0,
+            lastRecheckSummary = p[K.recheckSummary],
         )
     }
 
@@ -94,5 +100,6 @@ class Prefs(private val context: Context) {
     suspend fun setImportStart(v: Long?) = context.store.edit { if (v == null) it.remove(K.importStart) else it[K.importStart] = v }
     suspend fun setImportSummary(v: String) = context.store.edit { it[K.importSummary] = v }
     suspend fun setLastError(v: String?) = context.store.edit { if (v == null) it.remove(K.lastError) else it[K.lastError] = v.take(300) }
+    suspend fun setRechecked(version: Int, summary: String) = context.store.edit { it[K.rechecked] = version; it[K.recheckSummary] = summary }
     suspend fun clearAll() = context.store.edit { it.clear() }
 }

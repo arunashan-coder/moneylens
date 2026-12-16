@@ -167,6 +167,12 @@ fun DiagnosticsScreen(back: () -> Unit, open: (String) -> Unit, vm: DiagnosticsV
                     Text("If you \"Force stop\" the app, Android blocks all its background work until you open it again. This is an Android rule, not something MoneyLens can override.",
                         style = MaterialTheme.typography.bodySmall, color = fin.muted)
                     OutlinedButton(onClick = { open("import") }) { Text("Import older messages") }
+                    val rw by vm.recheckWork.collectAsStateWithLifecycle()
+                    val rechecking = rw.any { it.state == androidx.work.WorkInfo.State.RUNNING || it.state == androidx.work.WorkInfo.State.ENQUEUED }
+                    OutlinedButton(onClick = { vm.recheck() }, enabled = !rechecking) {
+                        Text(if (rechecking) "Re-checking…" else "Re-check all transactions with latest rules")
+                    }
+                    s.lastRecheckSummary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = fin.muted) }
                 }
             }
             SectionTitle("Recent sync activity")

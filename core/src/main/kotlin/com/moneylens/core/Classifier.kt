@@ -13,6 +13,10 @@ class Classifier(
         val ownerNames: List<String> = emptyList(),
         val familyNames: List<String> = emptyList(),
         val countFamilyTransfersAsExpense: Boolean = false,
+        /** Last digits of your own credit cards, detected from your alerts. */
+        val ownedCardMasks: Set<String> = emptySet(),
+        /** Last digits of your own bank accounts, detected from your alerts. */
+        val ownedAccountMasks: Set<String> = emptySet(),
     )
 
     /** A correction the user asked to remember for all future transactions from a merchant. */
@@ -38,9 +42,18 @@ class Classifier(
         val isSelf = raw != null && settings.ownerNames.any { nameMatches(raw, it) }
         val isFamily = raw != null && !isSelf && settings.familyNames.any { nameMatches(raw, it) || raw.lowercase().contains(it.lowercase().trim()) }
 
+        // Money sent to a card or account that is itself one of yours is never spending.
+        val toOwnCard = p.mentionedMasks.firstOrNull { it in settings.ownedCardMasks && it != p.accountMask }
+        val toOwnAccount = p.mentionedMasks.firstOrNull { it in settings.ownedAccountMasks && it != p.accountMask }
+
         when {
             debit && Hint.ATM in h -> set(EventType.CASH_WITHDRAWAL, null, 95, "ATM wording: cash moved to your cash wallet, not spent yet")
             !debit && Hint.CARD_PAYMENT_RECEIVED in h -> set(EventType.CARD_SETTLEMENT, null, 90, "Credit card issuer confirmed a bill payment received")
+            debit && toOwnCard != null -> set(EventType.CARD_SETTLEMENT, null, 92, "Paid to your own credit card ending $toOwnCard: settles the card, not new spending")
+            toOwnAccount != null && p.accountType != AccountType.CREDIT_CARD -> {
+                cpType = CounterpartyType.SELF
+                set(EventType.INTERNAL_TRANSFER, null, 88, "Moved ${if (debit) "to" else "from"} your own account ending $toOwnAccount")
+            }
             debit && Hint.CARD_BILL_PAYMENT in h -> set(EventType.CARD_SETTLEMENT, null, 85, "Debit towards a credit card bill: settles card liability, not new spending")
             !debit && (Hint.REFUND in h || Hint.REVERSAL in h) -> set(EventType.REFUND, null, 90, "Refund or reversal wording")
             !debit && Hint.CASHBACK in h -> set(EventType.INCOME, "income.cashback", 85, "Cashback wording")

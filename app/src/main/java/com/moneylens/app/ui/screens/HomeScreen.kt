@@ -28,6 +28,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -51,8 +52,26 @@ import com.moneylens.app.ui.components.palette
 import com.moneylens.app.ui.theme.LocalFin
 import com.moneylens.app.ui.theme.NumberStyle
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(open: (String) -> Unit, vm: HomeViewModel = hiltViewModel()) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var refreshing by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(refreshing) {
+        if (refreshing) { kotlinx.coroutines.delay(1500); refreshing = false }
+    }
+    androidx.compose.material3.pulltorefresh.PullToRefreshBox(
+        isRefreshing = refreshing,
+        onRefresh = {
+            refreshing = true
+            com.moneylens.app.ingest.Sync.reconcileNow(ctx)
+            com.moneylens.app.data.DataEvents.bump()
+        },
+    ) { HomeContent(open, vm) }
+}
+
+@Composable
+private fun HomeContent(open: (String) -> Unit, vm: HomeViewModel) {
     val st by vm.state.collectAsStateWithLifecycle()
     val period by vm.period.collectAsStateWithLifecycle()
     val fin = LocalFin.current

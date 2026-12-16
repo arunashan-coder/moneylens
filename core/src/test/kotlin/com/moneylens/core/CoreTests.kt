@@ -284,3 +284,49 @@ class QueryAndPeriodTest {
         assertNotNull(prev.label)
     }
 }
+
+class SpamAndOwnershipTest {
+    private val now = Corpus.received
+
+    @Test fun fakeCreditAlertsAreNotTransactions() {
+        val spam = listOf(
+            RawSms("VM-OFFERS", "Congratulations! Rs.10,00,000 credited to your account. Click http://bit.ly/abc123 to withdraw now", now),
+            RawSms("+919812345670", "Dear customer Rs 1000000 has been credited in your wallet. Claim now before it expires", now),
+            RawSms("AD-LOANAP", "Your loan of Rs.5,00,000 is approved and credited. Download app to activate: www.quickloan.xyz/a", now),
+            RawSms("JK-REWRDS", "You have won INR 25,000 cashback credited to your Paytm wallet! Redeem at t.me/payx", now),
+            RawSms("VM-KBCLTY", "KBC lottery: Rs 25,00,000 credited to your name. Call now on whatsapp to receive", now),
+        )
+        for (s in spam) {
+            val out = ParserRegistry.process(s)
+            assertFalse("Spam parsed as transaction: ${s.body}", out is ParserRegistry.Outcome.Transaction)
+        }
+        // Genuine alerts still pass
+        for (c in Corpus.cases.filter { it.kind == MessageKind.TRANSACTION }) {
+            assertTrue("Genuine alert lost: ${c.name}", ParserRegistry.process(c.sms) is ParserRegistry.Outcome.Transaction)
+        }
+    }
+
+    @Test fun paymentToOwnCardIsSettlementEvenWithVagueWording() {
+        val sms = RawSms("VM-HDFCBK", "Sent Rs.18,450.00\nFrom HDFC Bank A/C *1234\nTo ICICI BANK XX9876\nOn 15/12/26\nRef 434599990001", now)
+        val p = (ParserRegistry.process(sms) as ParserRegistry.Outcome.Transaction).parsed
+        assertTrue(p.mentionedMasks.contains("9876"))
+        val c = Classifier(Classifier.Settings(ownedCardMasks = setOf("9876"), ownedAccountMasks = setOf("1234"))).classify(p)
+        assertEquals(EventType.CARD_SETTLEMENT, c.eventType)
+    }
+
+    @Test fun transferToOwnBankAccountIsInternal() {
+        val sms = RawSms("VM-HDFCBK", "Rs.50,000.00 debited from A/c XX1234 on 15-12-26 by IMPS to A/c XX4321. Ref 434599990002", now)
+        val p = (ParserRegistry.process(sms) as ParserRegistry.Outcome.Transaction).parsed
+        val c = Classifier(Classifier.Settings(ownedAccountMasks = setOf("1234", "4321"))).classify(p)
+        assertEquals(EventType.INTERNAL_TRANSFER, c.eventType)
+    }
+
+    @Test fun cardReceiptRelabelsPlainBankDebit() {
+        fun v(id: Long, dir: Direction, ev: EventType, type: AccountType, mask: String, t: Long) =
+            Reconciler.TxnView(id, "HDFC Bank", mask, type, 1845000, "INR", dir, ev, null, null, t, "HDFCBK")
+        val bankDebit = v(1, Direction.DEBIT, EventType.EXPENSE, AccountType.SAVINGS_OR_CURRENT, "1234", now)
+        val cardCredit = v(2, Direction.CREDIT, EventType.CARD_SETTLEMENT, AccountType.CREDIT_CARD, "9876", now + 3_600_000)
+        assertEquals(Reconciler.Level.CARD_SETTLEMENT_PAIR, Reconciler.decide(cardCredit, listOf(bankDebit)).level)
+        assertEquals(Reconciler.Level.CARD_SETTLEMENT_PAIR, Reconciler.decide(bankDebit.copy(id = 3), listOf(cardCredit)).level)
+    }
+}

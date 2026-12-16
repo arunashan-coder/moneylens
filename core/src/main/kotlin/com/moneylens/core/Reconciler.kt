@@ -78,13 +78,25 @@ object Reconciler {
 
         val sameAmount = pool.filter { it.amountMinor == candidate.amountMinor }
 
-        // Credit card settlement: bank debit + card "payment received" for the same amount within 3 days.
-        if (candidate.eventType == EventType.CARD_SETTLEMENT) {
-            sameAmount.firstOrNull { o ->
-                o.eventType == EventType.CARD_SETTLEMENT && o.direction != candidate.direction && abs(o.txnTime - candidate.txnTime) <= 3 * DAY
-            }?.let { o ->
-                return Decision(Level.CARD_SETTLEMENT_PAIR, o.id, "Matches the other side of a credit card bill payment (bank debit and card credit)", 85)
-            }
+        // Credit card settlement: the card issuer's "payment received" credit and a bank-account debit of
+        // the same amount within 2 days are one event. Works whichever message arrives first, and even
+        // when the bank debit wording did not mention the card.
+        fun isCardReceipt(v: TxnView) = v.eventType == EventType.CARD_SETTLEMENT && v.direction == Direction.CREDIT &&
+            (v.accountType == AccountType.CREDIT_CARD || v.accountType == AccountType.CARD_UNKNOWN)
+        fun isBankDebit(v: TxnView) = v.direction == Direction.DEBIT && v.accountType != AccountType.CREDIT_CARD &&
+            v.accountType != AccountType.CARD_UNKNOWN && v.eventType !in setOf(EventType.INTERNAL_TRANSFER, EventType.INVESTMENT, EventType.CASH_WITHDRAWAL)
+        if (isCardReceipt(candidate)) {
+            sameAmount.filter { isBankDebit(it) && abs(it.txnTime - candidate.txnTime) <= 2 * DAY }
+                .sortedWith(compareBy({ if (it.eventType == EventType.CARD_SETTLEMENT) 0 else 1 }, { abs(it.txnTime - candidate.txnTime) }))
+                .firstOrNull()?.let { o ->
+                    return Decision(Level.CARD_SETTLEMENT_PAIR, o.id, "Your card issuer confirmed a payment of the same amount: this bank debit paid your credit card bill", 85)
+                }
+        }
+        if (isBankDebit(candidate)) {
+            sameAmount.filter { isCardReceipt(it) && abs(it.txnTime - candidate.txnTime) <= 2 * DAY }
+                .minByOrNull { abs(it.txnTime - candidate.txnTime) }?.let { o ->
+                    return Decision(Level.CARD_SETTLEMENT_PAIR, o.id, "Matches a credit card payment confirmation for the same amount: this is a card bill payment, not spending", 85)
+                }
         }
 
         // Refund: credit that matches an earlier debit at the same merchant within 60 days.

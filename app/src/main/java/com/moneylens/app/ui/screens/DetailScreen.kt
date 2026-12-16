@@ -69,6 +69,7 @@ fun DetailScreen(back: () -> Unit, open: (String) -> Unit, paneId: Long? = null)
     var pickingType by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
     var editingNotes by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -122,6 +123,14 @@ fun DetailScreen(back: () -> Unit, open: (String) -> Unit, paneId: Long? = null)
                                 OutlinedButton(onClick = { vm.transfer(false) }) { Text("No") }
                             }
                         }
+                        ReviewReason.SUSPECTED_SPAM, ReviewReason.UNTRUSTED_SENDER -> {
+                            Text("This alert is not counted in your totals because it could not be verified as coming from your bank.",
+                                style = MaterialTheme.typography.bodySmall, color = fin.muted)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                                Button(onClick = { confirmDelete = true }) { Text("Delete: it's fake") }
+                                OutlinedButton(onClick = { vm.reviewed() }) { Text("It's real, count it") }
+                            }
+                        }
                         else -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                             Button(onClick = { vm.reviewed() }) { Text("Looks right") }
                             OutlinedButton(onClick = { picking = true }) { Text("Change category") }
@@ -144,6 +153,7 @@ fun DetailScreen(back: () -> Unit, open: (String) -> Unit, paneId: Long? = null)
                     OutlinedButton(onClick = { renaming = true }) { Text("Rename") }
                     if (ev != EventType.INTERNAL_TRANSFER) OutlinedButton(onClick = { vm.markTransfer() }) { Text("Own transfer") }
                     OutlinedButton(onClick = { vm.exclude(!t.excluded) }) { Text(if (t.excluded) "Include in reports" else "Exclude from reports") }
+                    OutlinedButton(onClick = { confirmDelete = true }) { Text("Delete", color = fin.expense) }
                 }
                 Text("Context", style = MaterialTheme.typography.labelMedium, color = fin.muted, modifier = Modifier.padding(top = 10.dp))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -200,6 +210,13 @@ fun DetailScreen(back: () -> Unit, open: (String) -> Unit, paneId: Long? = null)
     }
 
     val t2 = st.txn
+    if (confirmDelete && t2 != null) {
+        AlertDialog(onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this transaction?") },
+            text = { Text("${t2.displayName()} · ${money(t2.amountMinor, t2.currency)}\n\nIt will be removed from all totals and will not come back on the next inbox scan. The deletion is recorded in the history log.") },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete { back() } }) { Text("Delete", color = fin.expense) } },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+    }
     if (picking && t2 != null) {
         CategoryPicker(vm.repo.categories(st.custom), onDismiss = { picking = false },
             onPick = { picking = false; pendingCategory = it },

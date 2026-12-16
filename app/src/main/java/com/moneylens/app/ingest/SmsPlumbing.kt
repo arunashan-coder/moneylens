@@ -114,6 +114,25 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Sync.schedulePeriodic(context)
         Sync.reconcileNow(context)
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) Sync.recheck(context)
+    }
+}
+
+/** Re-applies the latest rules to existing transactions (after an app update, or from Sync health). */
+class RecheckWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val g = AppGraph.get(applicationContext)
+        return try {
+            val report = g.repo.recheckAll()
+            g.prefs.setRechecked(Sync.RECHECK_VERSION, report.text())
+            g.db.logs().sync(com.moneylens.app.data.SyncLogEntity(at = System.currentTimeMillis(), kind = "RECHECK", scanned = 0,
+                created = 0, linked = 0, duplicates = 0, ignored = 0, failed = 0, message = report.text()))
+            SummaryWidgetUpdater.request(applicationContext)
+            Result.success(workDataOf("summary" to report.text()))
+        } catch (e: Exception) {
+            g.prefs.setLastError("Re-check failed: ${e.javaClass.simpleName}")
+            Result.failure()
+        }
     }
 }
 
@@ -121,6 +140,14 @@ object Sync {
     const val RECONCILE = "reconcile"
     const val PERIODIC = "reconcile-periodic"
     const val IMPORT = "history-import"
+    const val RECHECK = "recheck"
+    /** Increase when classification rules change in a way existing data should be re-checked for. */
+    const val RECHECK_VERSION = 2
+
+    fun recheck(context: Context) {
+        WorkManager.getInstance(context).enqueueUniqueWork(RECHECK, ExistingWorkPolicy.REPLACE,
+            OneTimeWorkRequestBuilder<RecheckWorker>().build())
+    }
 
     fun reconcileNow(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(RECONCILE, ExistingWorkPolicy.REPLACE,
@@ -170,6 +197,7 @@ class ReconcileWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(
                 message = if (total.created > 0) "Recovered ${total.created} transaction(s) not captured in real time" else null))
             g.prefs.setReconciled(now, now)
             g.prefs.setLastError(null)
+            com.moneylens.app.data.DataEvents.bump()
             SummaryWidgetUpdater.request(applicationContext)
             Result.success()
         } catch (e: Exception) {
@@ -212,6 +240,7 @@ class ImportWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
             g.prefs.setImportCheckpoint(null)
             g.prefs.setImportStart(null)
             g.prefs.setReconciled(now, now)
+            com.moneylens.app.data.DataEvents.bump()
             SummaryWidgetUpdater.request(applicationContext)
             Result.success(workDataOf("summary" to sum.summary()))
         } catch (e: Exception) {

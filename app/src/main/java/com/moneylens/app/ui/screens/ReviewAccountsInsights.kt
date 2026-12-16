@@ -140,9 +140,15 @@ fun ReviewScreen(back: () -> Unit, open: (String) -> Unit, vm: ReviewViewModel =
                                 TxnRow(r.txn, Categories.name(r.txn.categoryId)) { open(Routes.detail(r.txn.id)) }
                                 Text(ReviewReason.label(r.txn.reviewReason) + ": " + (r.txn.explanation.lines().lastOrNull() ?: ""),
                                     style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(horizontal = 16.dp))
+                                val held = r.txn.reviewReason in setOf(ReviewReason.SUSPECTED_SPAM, ReviewReason.UNTRUSTED_SENDER)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(12.dp)) {
-                                    Button(onClick = { vm.ok(r.txn.id) }) { Text("Looks right") }
-                                    OutlinedButton(onClick = { categorising = r.txn.id }) { Text("Set category") }
+                                    if (held) {
+                                        Button(onClick = { vm.delete(r.txn.id) }) { Text("Delete: fake") }
+                                        OutlinedButton(onClick = { vm.ok(r.txn.id) }) { Text("Real, count it") }
+                                    } else {
+                                        Button(onClick = { vm.ok(r.txn.id) }) { Text("Looks right") }
+                                        OutlinedButton(onClick = { categorising = r.txn.id }) { Text("Set category") }
+                                    }
                                 }
                             }
                         }

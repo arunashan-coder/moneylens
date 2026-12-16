@@ -66,6 +66,11 @@ fun SettingsScreen(back: () -> Unit, open: (String) -> Unit, vm: SettingsViewMod
     val stamp = LocalDate.now().format(DateTimeFormatter.ISO_DATE)
     val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> if (uri != null) vm.export(uri, false) }
     val json = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) vm.export(uri, true) }
+    var includeInbox by rememberSaveable { mutableStateOf(true) }
+    val exporting by vm.exporting.collectAsStateWithLifecycle()
+    val xlsx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
+        if (uri != null) vm.exportExcel(uri, includeInbox)
+    }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
         BackTitle("Settings", back)
@@ -121,6 +126,10 @@ fun SettingsScreen(back: () -> Unit, open: (String) -> Unit, vm: SettingsViewMod
         AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Exports are unencrypted files you choose where to save. Keep them safe.", style = MaterialTheme.typography.bodySmall, color = fin.muted)
+                Button(onClick = { xlsx.launch("MoneyLens-$stamp.xlsx") }, enabled = exporting == null, modifier = Modifier.fillMaxWidth()) {
+                    Text(exporting ?: "Export to Excel (all transactions and bank SMS)")
+                }
+                ToggleRow("Include an inbox audit sheet: every bank/business SMS on the phone and how MoneyLens reads it (personal messages excluded, OTPs hidden)", includeInbox) { includeInbox = it }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { csv.launch("moneylens-$stamp.csv") }) { Text("Export CSV (Excel)") }
                     OutlinedButton(onClick = { json.launch("moneylens-$stamp.json") }) { Text("Export JSON") }
