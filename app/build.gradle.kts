@@ -19,14 +19,14 @@ fun signingValue(key: String, env: String): String? = System.getenv(env) ?: sign
 
 android {
     namespace = "com.moneylens.app"
-    compileSdk = 35
+    compileSdk = 36
 
     defaultConfig {
         applicationId = "com.moneylens.app"
         minSdk = 26
-        targetSdk = 35
+        targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
-        versionName = "0.8." + (System.getenv("VERSION_CODE") ?: "0")
+        versionName = "0.11." + (System.getenv("VERSION_CODE") ?: "0")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
