@@ -32,10 +32,23 @@ jobs:
         id: signing
         env:
           KEYSTORE_B64: ${{ secrets.MONEYLENS_KEYSTORE_BASE64 }}
+          KEYSTORE_PW: ${{ secrets.MONEYLENS_KEYSTORE_PASSWORD }}
         run: |
           if [ -n "$KEYSTORE_B64" ]; then
             mkdir -p "$RUNNER_TEMP/signing"
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/signing/release.keystore"
+            # Tolerate spaces/line breaks introduced when the value was copied on a phone.
+            CLEAN=$(printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t')
+            echo "Secret length after cleaning: ${#CLEAN} characters (expected 5736)"
+            if ! printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/signing/release.keystore" 2>/dev/null; then
+              echo "::error::MONEYLENS_KEYSTORE_BASE64 is not valid base64. Re-paste only the long line from the secrets file, nothing else."
+              exit 1
+            fi
+            KPW=$(printf '%s' "$KEYSTORE_PW" | tr -d ' \r\n\t')
+            if ! keytool -list -keystore "$RUNNER_TEMP/signing/release.keystore" -storepass "$KPW" -alias moneylens >/dev/null 2>&1; then
+              echo "::error::Keystore decoded but the password or alias does not match. Re-check MONEYLENS_KEYSTORE_PASSWORD."
+              exit 1
+            fi
+            echo "Signing key verified."
             echo "path=$RUNNER_TEMP/signing/release.keystore" >> "$GITHUB_OUTPUT"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
@@ -47,10 +60,11 @@ jobs:
         if: steps.signing.outputs.signed == 'true'
         env:
           MONEYLENS_KEYSTORE_PATH: ${{ steps.signing.outputs.path }}
-          MONEYLENS_KEYSTORE_PASSWORD: ${{ secrets.MONEYLENS_KEYSTORE_PASSWORD }}
+          RAW_PW: ${{ secrets.MONEYLENS_KEYSTORE_PASSWORD }}
           MONEYLENS_KEY_ALIAS: moneylens
-          MONEYLENS_KEY_PASSWORD: ${{ secrets.MONEYLENS_KEYSTORE_PASSWORD }}
         run: |
+          export MONEYLENS_KEYSTORE_PASSWORD=$(printf '%s' "$RAW_PW" | tr -d ' \r\n\t')
+          export MONEYLENS_KEY_PASSWORD="$MONEYLENS_KEYSTORE_PASSWORD"
           ./gradlew --no-daemon :app:assembleRelease
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/MoneyLens-${{ github.run_number }}.apk"
