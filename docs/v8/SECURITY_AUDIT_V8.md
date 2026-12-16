@@ -1,6 +1,6 @@
 # MoneyLens Version 8 Security Audit and Upgrade Report
 
-Date: 16 December 2026. Scope: source repository `arunashan-coder/moneylens`, audited build 0.1.7 (versionCode 7), upgraded build 0.8.9 (versionCode 9).
+Date: 16 December 2026. Scope: source repository `arunashan-coder/moneylens`, audited build 0.1.7 (versionCode 7), release candidate 0.8.10 (versionCode 10, APK SHA-256 e5ed0960…f061206).
 
 ## 1. Baseline verification
 

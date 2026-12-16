@@ -6,10 +6,12 @@ All results below come from GitHub Actions runs on 16 December 2026, using synth
 
 | Suite | Where executed | Run | Result |
 |---|---|---|---|
-| Core engine (JVM) | GitHub Actions, Ubuntu, JDK 17 | 9 (commit 5a94aa1) | **49 / 49 passed** |
-| App unit tests (JVM) | GitHub Actions | 9 | **7 / 7 passed** (task succeeded; per-test logging added for future runs) |
-| Device tests (instrumented) | Android 14 emulator (x86_64, Google APIs) | 8 (commit 64f3643, identical app code to run 9) | **9 / 9 passed** |
-| Release evidence | GitHub Actions | 9 | Signature MATCH, INTERNET absent, 16 KB aligned, OSV 0 findings |
+| Core engine (JVM) | GitHub Actions, Ubuntu, JDK 17 | 10 (commit c66af21) | **49 / 49 passed** |
+| App unit tests (JVM) | GitHub Actions | 10 | **7 / 7 passed** (per-test lines logged) |
+| Device tests (instrumented) | Android 14 emulator (x86_64, Google APIs) | 10 | **9 / 9 passed** (also passed in runs 8 and 9) |
+| Release evidence | GitHub Actions | 10 | Signature MATCH, INTERNET absent, 16 KB aligned, SBOM 144 components, OSV 0 findings |
+
+Release candidate: **MoneyLens 0.8.10 (versionCode 10)**, APK SHA-256 `e5ed096028d1309089214b6f981f9ba81946e3b18a2dc9aff4ba3b4d2f061206`, signed with certificate `ff33b436…7620cd2c`. Total unit tests: 56 passed, 0 failed.
 
 ## Core engine tests (49)
 
