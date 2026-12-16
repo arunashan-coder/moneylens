@@ -265,10 +265,10 @@ fun InsightsScreen(open: (String) -> Unit, vm: InsightsViewModel = hiltViewModel
         item {
             Text("Insights", style = MaterialTheme.typography.headlineMedium)
             PeriodChips(period, { vm.period.value = it })
-            SectionTitle("Income vs spending, last 6 months")
+            SectionTitle("Income vs spending · ${period.label} ${st.trendCaption}")
             AppCard(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    PairBars(st.months, st.monthIncome, st.monthSpend, fin.income, fin.expense)
+                    if (st.months.isNotEmpty()) PairBars(st.months, st.monthIncome, st.monthSpend, fin.income, fin.expense, labelEvery = st.labelEvery)
                     Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
                         Legend("Income", fin.income); Legend("Actual spending", fin.expense)
                     }

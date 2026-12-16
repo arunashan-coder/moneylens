@@ -345,3 +345,53 @@ class CardPurchaseIsNotBillPaymentTest {
         }
     }
 }
+
+class TrendAxisTest {
+    private val today = java.time.LocalDate.of(2026, 12, 16) // a Wednesday
+
+    @Test fun todayIsByHour() {
+        val a = Trend.axis(Period.TODAY.range(today))
+        assertEquals(Trend.Granularity.HOUR, a.granularity)
+        assertEquals(24, a.buckets.size)
+        assertEquals("12a", a.buckets[0].label); assertEquals("12p", a.buckets[12].label); assertEquals("11p", a.buckets[23].label)
+        val t = java.time.LocalDateTime.of(2026, 12, 16, 14, 30).atZone(DateParsing.IST).toInstant().toEpochMilli()
+        assertEquals(14, a.indexOf(t))
+    }
+
+    @Test fun weekIsByWeekday() {
+        val a = Trend.axis(Period.THIS_WEEK.range(today))
+        assertEquals(Trend.Granularity.DAY, a.granularity)
+        assertEquals(listOf("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"), a.buckets.map { it.label })
+    }
+
+    @Test fun monthIsByDate_quarterByWeek_yearByMonth() {
+        val m = Trend.axis(Period.THIS_MONTH.range(today))
+        assertEquals(Trend.Granularity.DAY, m.granularity); assertEquals(31, m.buckets.size); assertEquals("16", m.buckets[15].label)
+        val q = Trend.axis(Period.LAST_3_MONTHS.range(today))
+        assertEquals(Trend.Granularity.WEEK, q.granularity); assertEquals(14, q.buckets.size)
+        val fy = Trend.axis(Period.FINANCIAL_YEAR.range(today))
+        assertEquals(Trend.Granularity.MONTH, fy.granularity); assertEquals(12, fy.buckets.size)
+        assertEquals("Apr 26", fy.buckets[0].label); assertEquals("Jan 27", fy.buckets[9].label); assertEquals("Mar", fy.buckets[11].label)
+        val six = Trend.axis(Period.LAST_6_MONTHS.range(today))
+        assertEquals(listOf("Jul", "Aug", "Sep", "Oct", "Nov", "Dec"), six.buckets.map { it.label })
+    }
+
+    @Test fun lifetimeStartsAtFirstTransaction() {
+        val first = java.time.LocalDate.of(2025, 3, 9).atStartOfDay(DateParsing.IST).toInstant().toEpochMilli()
+        val a = Trend.axis(Period.LIFETIME.range(today), first)
+        assertEquals(Trend.Granularity.MONTH, a.granularity)
+        assertEquals("Mar 25", a.buckets.first().label); assertEquals(22, a.buckets.size)
+        val old = java.time.LocalDate.of(2019, 5, 1).atStartOfDay(DateParsing.IST).toInstant().toEpochMilli()
+        assertEquals(Trend.Granularity.YEAR, Trend.axis(Period.LIFETIME.range(today), old).granularity)
+    }
+
+    @Test fun bucketsAreContiguousAndCoverTheRange() {
+        for (p in Period.values()) {
+            val r = p.range(today)
+            val a = Trend.axis(r, r.startMillis())
+            assertEquals(p.name, r.startMillis(), a.buckets.first().startMillis)
+            assertEquals(p.name, r.endMillis(), a.buckets.last().endMillis)
+            a.buckets.zipWithNext().forEach { (x, y) -> assertEquals(p.name, x.endMillis, y.startMillis) }
+        }
+    }
+}

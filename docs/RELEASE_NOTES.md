@@ -37,3 +37,6 @@ First functional build: SMS import and real-time capture, encrypted local ledger
   - Card purchases are never classed as payments to a person.
   - BOBCARD and SBI Card are identified correctly.
 - New authentication, backup and parser regression tests run on Android 10, 14 and 16 emulators in every build.
+
+## 0.11.x Insights chart follows the selected period
+- Income vs spending now changes with the filter: Today/Yesterday by hour, a week by weekday, a month by date, last 3 months by week, 6 months/year/financial year by month, and Lifetime from your first transaction (by month, or by year for long histories). Previously it always showed the last 6 months.

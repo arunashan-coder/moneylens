@@ -26,6 +26,7 @@ import com.moneylens.core.DateRange
 import com.moneylens.core.Direction
 import com.moneylens.core.EventType
 import com.moneylens.core.Ledger
+import com.moneylens.core.Trend
 import com.moneylens.core.Money
 import com.moneylens.core.Period
 import com.moneylens.core.QueryParser
@@ -288,6 +289,8 @@ data class InsightsState(
     val monthIncome: List<Long> = emptyList(),
     val monthSpend: List<Long> = emptyList(),
     val custom: List<CustomCategoryEntity> = emptyList(),
+    val trendCaption: String = "",
+    val labelEvery: Int = 1,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -295,22 +298,22 @@ data class InsightsState(
 class InsightsViewModel @Inject constructor(val repo: FinanceRepository) : ViewModel() {
     val period = MutableStateFlow(Period.THIS_MONTH)
     val state: StateFlow<InsightsState> = period.flatMapLatest { p ->
-        val today = LocalDate.now(DateParsing.IST)
-        val six = DateRange(today.withDayOfMonth(1).minusMonths(5), today.withDayOfMonth(1).plusMonths(1), "6m")
-        combine(repo.observeRange(p.range()), repo.observeRange(six), repo.observeCustomCategories()) { cur, hist, custom ->
+        val range = p.range()
+        combine(repo.observeRange(range), repo.observeCustomCategories()) { cur, custom ->
             val s = Ledger.summarize(cur.map { it.toLedger() })
             val cats = s.byCategory.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }
             val parents = cats.groupBy { Categories.parentOf(it.first) }.map { (k, v) -> k to v.sumOf { it.second } }.sortedByDescending { it.second }
             val merchants = cur.filter { it.event() == EventType.EXPENSE && it.direction == "DEBIT" && !it.isLinkedDuplicate && !it.excluded && it.currency == "INR" }
                 .groupBy { it.displayName() }.map { (k, v) -> Triple(k, v.sumOf { it.amountMinor }, v.size) }.sortedByDescending { it.second }.take(10)
-            val monthStarts = (5 downTo 0).map { today.withDayOfMonth(1).minusMonths(it.toLong()) }
+            // Chart buckets follow the selected period: hours for a day, weekdays for a week, dates for a month, and so on.
+            val axis = Trend.axis(range, cur.minOfOrNull { it.txnTime })
+            val byBucket = cur.groupBy { axis.indexOf(it.txnTime) }
             val inc = ArrayList<Long>(); val sp = ArrayList<Long>()
-            for (m in monthStarts) {
-                val r = DateRange(m, m.plusMonths(1), "")
-                val ms = Ledger.summarize(hist.filter { r.contains(it.txnTime) }.map { it.toLedger() })
-                inc += ms.incomeMinor; sp += ms.netExpenseMinor
+            for (i in axis.buckets.indices) {
+                val ms = Ledger.summarize(byBucket[i].orEmpty().map { it.toLedger() })
+                inc += ms.incomeMinor.coerceAtLeast(0); sp += ms.netExpenseMinor.coerceAtLeast(0) // a refund-heavy hour must not draw a negative bar
             }
-            InsightsState(p, s, cats, parents, merchants, monthStarts.map { it.month.getDisplayName(TextStyle.SHORT, Locale.ENGLISH) }, inc, sp, custom)
+            InsightsState(p, s, cats, parents, merchants, axis.buckets.map { it.label }, inc, sp, custom, axis.granularity.caption, axis.labelEvery)
         }
     }.stateIn(this, InsightsState())
 }

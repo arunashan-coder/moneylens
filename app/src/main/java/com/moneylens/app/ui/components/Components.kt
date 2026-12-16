@@ -222,7 +222,7 @@ fun Donut(slices: List<Slice>, modifier: Modifier = Modifier, onSlice: (Slice) -
 
 /** Paired bars (e.g. income vs spending per month). */
 @Composable
-fun PairBars(labels: List<String>, a: List<Long>, b: List<Long>, colorA: Color, colorB: Color, modifier: Modifier = Modifier, onBar: (Int) -> Unit = {}) {
+fun PairBars(labels: List<String>, a: List<Long>, b: List<Long>, colorA: Color, colorB: Color, modifier: Modifier = Modifier, labelEvery: Int = 1, onBar: (Int) -> Unit = {}) {
     val max: Long = (a + b).maxOrNull()?.coerceAtLeast(1L) ?: 1L
     Column(modifier) {
         Canvas(Modifier.fillMaxWidth().height(140.dp).pointerInput(labels) {
@@ -231,7 +231,8 @@ fun PairBars(labels: List<String>, a: List<Long>, b: List<Long>, colorA: Color, 
             val n = labels.size.coerceAtLeast(1)
             val slot = size.width / n
             val bw = slot * 0.28f
-            for (i in labels.indices) {
+            val n0 = minOf(labels.size, a.size, b.size)
+            for (i in 0 until n0) {
                 val x = i * slot + slot * 0.18f
                 val ha = size.height * a[i] / max
                 val hb = size.height * b[i] / max
@@ -240,7 +241,11 @@ fun PairBars(labels: List<String>, a: List<Long>, b: List<Long>, colorA: Color, 
             }
         }
         Row(Modifier.fillMaxWidth()) {
-            labels.forEach { Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = LocalFin.current.muted, maxLines = 1) }
+            // With many bars (hours, dates) only every n-th label is shown; it may extend into the next empty cells.
+            labels.forEachIndexed { i, l ->
+                Text(if (i % labelEvery.coerceAtLeast(1) == 0) l else "", Modifier.weight(1f), style = MaterialTheme.typography.labelSmall,
+                    color = LocalFin.current.muted, maxLines = 1, softWrap = false, overflow = androidx.compose.ui.text.style.TextOverflow.Visible)
+            }
         }
     }
 }
