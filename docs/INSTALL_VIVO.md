@@ -56,3 +56,24 @@ Install the newer APK over the existing app. **Do not uninstall first**: uninsta
 | A bank's messages are not recognised | Review centre → Not understood. Send me an anonymised copy (replace digits and names) so a parser can be added |
 | Totals look too high | Review centre → Duplicates; check transfers to own accounts and set your name in Settings → People |
 | "App not installed" when updating | The new APK is signed with a different key (e.g. debug vs release). Export data, then decide whether to reinstall |
+
+## 8. Version 8 security acceptance tests (run on the Fold5)
+| # | Test | Pass when |
+|---|---|---|
+| 13 | Upgrade: export JSON in v7, then `adb install -r MoneyLens-<build>.apk` | Security setup appears; after setup all transactions, corrections and rules are present |
+| 14 | Unlock with fingerprint/face | Opens; Security Centre shows "App lock: Verified" |
+| 15 | Cancel the prompt | Stays locked; nothing visible behind the lock screen |
+| 16 | Wrong finger 5 times (lockout) | Stays locked; screen lock / PIN offered |
+| 17 | Turn screen off and on, reopen | Locked again immediately |
+| 18 | Leave the app for longer than the timeout | Locked; shorter absence stays unlocked |
+| 19 | Swipe away from Recents, reopen | Locked (new process) |
+| 20 | Fold and unfold while unlocked | Stays unlocked (same process); content not visible in Recents thumbnail |
+| 21 | Add a new fingerprint in Android settings, reopen | Asks for screen lock / PIN, not fingerprint; then fingerprint works again |
+| 22 | Create app PIN; enter wrong PIN 6 times | Waits are enforced (30 s, then doubling) |
+| 23 | Receive a bank SMS while MoneyLens is locked | Recorded (visible after unlocking); notification says only "New transaction recorded" |
+| 24 | Widget | Shows ₹ •••• unless enabled in Security Centre |
+| 25 | Screenshot attempt inside MoneyLens | Blocked |
+| 26 | Create encrypted backup; Verify it | Both report success |
+| 27 | Restore that backup (optionally on a second phone) | Preview correct; data identical afterwards |
+| 28 | Export for analysis | Requires authentication and the "not encrypted" acknowledgement; SMS text and references absent unless chosen |
+| 29 | Security Centre | No red items; database encryption "Verified"; key storage shows what the phone reports |

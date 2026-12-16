@@ -162,7 +162,7 @@ fun DiagnosticsScreen(back: () -> Unit, open: (String) -> Unit, vm: DiagnosticsV
                                 .onFailure { appInfo() }
                         }) { Text("Open battery settings") }
                     }
-                    Text("Even when Android blocks real-time delivery, nothing is lost: MoneyLens re-reads the inbox when you open it, after a restart, and every couple of hours, and adds anything it missed.",
+                    Text("When Android blocks real-time delivery, MoneyLens re-reads the inbox when you open it, after a restart and about every two hours, and adds alerts it finds. Alerts that were deleted from the inbox before a re-read, or that use a format MoneyLens cannot read (see Review centre, Not understood), can still be missed.",
                         style = MaterialTheme.typography.bodySmall, color = fin.muted)
                     Text("If you \"Force stop\" the app, Android blocks all its background work until you open it again. This is an Android rule, not something MoneyLens can override.",
                         style = MaterialTheme.typography.bodySmall, color = fin.muted)

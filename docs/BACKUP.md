@@ -1,9 +1,46 @@
-# Backup and data portability
+# Encrypted backup and restore guide
 
-## Today (Phase 1)
-- **Export:** Settings → Your data → Export CSV (opens in Excel) or Export JSON (complete, machine-readable, includes accounts, links, explanations). You choose where to save. Exports are not encrypted.
-- **Updates keep data** when the new APK is signed with the same release key.
-- **Android cloud backup is deliberately disabled**, so a new phone starts empty. Re-import SMS history on the new phone to rebuild; your learned merchant rules will need re-teaching until encrypted backup ships.
+## What a backup contains
+One `.mlbackup` file with everything:
+- transactions (including your corrections, notes, tags, contexts, merges and links)
+- accounts
+- stored bank SMS records (text only if "Keep SMS text" is on)
+- learned merchants, rules, custom categories
+- the full history log
+- settings
 
-## Planned (Phase 2): encrypted backup and restore
-A single `.mlbackup` file encrypted with a passphrase you choose (Argon2/PBKDF2 key derivation, AES-256-GCM), restorable on any device. It will not depend on the phone-bound Keystore key, so it survives a lost or reset phone.
+Not included: your app PIN and lock method (set these up again on a new phone) and sync bookkeeping.
+
+## How it is protected
+- Your passphrase is stretched with PBKDF2-HMAC-SHA256 (600,000 rounds, random 16-byte salt).
+- The contents are encrypted with AES-256-GCM (random 12-byte nonce).
+- The file header is authenticated too, so changing a single byte anywhere is detected.
+- The file does not depend on this phone's hardware key, so it restores on any Android phone running MoneyLens.
+- The readable header holds only: app name, format version, database version and the date. No counts, names or amounts.
+
+**If you forget the passphrase, nobody can open the backup, including you.** Use a sentence you will remember, at least 10 characters.
+
+## Create a backup
+1. Home → lock icon (Security Centre) → **Create encrypted backup**.
+2. Confirm it's you.
+3. Enter the passphrase twice.
+4. Choose where to save. Google Drive through the file picker works, and the file stays encrypted there.
+
+MoneyLens then re-reads the saved file and decrypts it to prove the backup is complete before it reports success.
+
+## Verify a backup
+Security Centre → **Verify a backup file** → passphrase → pick the file. This checks the file is authentic and complete without changing anything.
+
+## Restore (same or new phone)
+1. Install MoneyLens (same signing key), complete setup.
+2. Security Centre → **Restore from a backup…** → confirm it's you → passphrase → pick the file.
+3. A preview shows when the backup was made, the app version, transaction count and date range, and what else it contains.
+4. Tap **Restore** and confirm it's you again.
+
+The restore replaces all MoneyLens data in one database transaction. If anything fails (wrong file, crash, battery dies), nothing changes. Re-reading the SMS inbox afterwards creates no duplicates.
+
+## Reminders
+Home shows a reminder when there is no backup, or the last one is over 30 days old. Security Centre shows the last backup and verification dates.
+
+## Exports are not backups
+CSV, JSON and Excel exports are readable files for analysis. They are not encrypted and cannot be restored. Use them only when you need the data in another tool.

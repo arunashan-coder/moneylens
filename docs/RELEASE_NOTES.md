@@ -11,3 +11,14 @@ First functional build: SMS import and real-time capture, encrypted local ledger
 - Screens re-read data after every sync, edit and app resume; pull down on Home to sync.
 - One-time automatic re-check of existing transactions after updating (also available in Sync health).
 - Excel export (.xlsx): Transactions, Bank SMS (with MoneyLens's verdict), Accounts, and optional Inbox audit of every bank/business SMS.
+
+## 0.8.x (version 8), 16 December 2026: security and integrity upgrade
+- **Fixed (critical):** the app unlocked itself when biometrics were unavailable; and after Android killed the app in the background it could reopen unlocked. The lock now fails closed in every case and never survives a new process.
+- Mandatory security setup; fingerprint/face (strong) or screen lock, crypto-bound on Android 11+, re-confirmation after a fingerprint/face change; optional app PIN with rate limiting; auto-lock choice; locks when the screen turns off.
+- Fresh authentication before exports, restore, deletions, security changes and viewing raw bank SMS.
+- Encrypted backup and restore (.mlbackup), with verify, preview, atomic restore and tamper detection; backup reminders.
+- Exports: explicit "not encrypted" consent, minimal by default (no SMS text, references or account digits), date range, formula-injection protection.
+- Notifications and widget private by default; screenshots, Recents thumbnail and overlays blocked; names stored encrypted.
+- New Security Centre (evidence-based) and Data Health screen.
+- Build pipeline: signature continuity check, no-INTERNET check, 16 KB alignment check, SBOM and vulnerability scan; on-device emulator tests.
+- Same package name and signing key: installs over 0.1.7 with data kept.

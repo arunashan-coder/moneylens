@@ -1,5 +1,7 @@
 # Security and privacy model
 
+Version 8 details, register of fixes, MASVS mapping and limitations: `docs/v8/SECURITY_AUDIT_V8.md`.
+
 ## What is stored
 | Data | Stored? | Where |
 |---|---|---|
@@ -13,7 +15,7 @@
 - **No network access:** `INTERNET` permission is removed in the manifest; libraries cannot add it back.
 - **Encryption at rest:** SQLCipher database. The 32-byte random passphrase is stored only in AES-256-GCM wrapped form; the wrapping key is generated inside Android Keystore and cannot be exported.
 - **Backups disabled:** `allowBackup=false` and data-extraction rules exclude all domains, so data never goes to Google Drive or device-transfer.
-- **App lock:** optional fingerprint/face/screen-lock prompt, re-locks after 60 seconds in the background.
+- **App lock (v8):** mandatory; fails closed; strong biometric or screen lock (crypto-bound on Android 11+) or app PIN; relocks on screen-off, after the chosen timeout, and in every new process.
 - **Screenshot blocking:** on by default (`FLAG_SECURE`), also hides content in Recents.
 - **Privacy mode:** hides amounts in the app, notifications and widget.
 - **Notifications:** marked private; lock screen shows "New transaction recorded" only.

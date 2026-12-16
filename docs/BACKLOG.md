@@ -30,7 +30,7 @@ Status key: **Implemented** (code written, not yet compiled/tested), **Tested** 
 | Subscription and recurring payment detection, price-change alerts | Planned |
 | Bills calendar, credit card statement tracking (due dates, min due) | Planned: reminders already captured as info messages |
 | Bank/credit card statement import (CSV/Excel/PDF) with column mapping | Planned |
-| Encrypted backup and restore with user passphrase | Planned |
+| Encrypted backup and restore with user passphrase | Tested (v8, emulator) |
 | Anomaly alerts (configurable) | Partial: "Worth a look" on home |
 | Excel (.xlsx) and PDF reports | Planned (CSV opens in Excel today) |
 | Merchant screen: aliases, merge/split | Planned |
@@ -54,3 +54,17 @@ Status key: **Implemented** (code written, not yet compiled/tested), **Tested** 
 | Account Aggregator / bank APIs | Blocked: requires regulated entity status or a licensed FIU partner and commercial agreements |
 | Email ingestion | Planned for evaluation |
 | Default SMS app role, accessibility or notification-listener tricks | Won't: unnecessary and against Android policy intent |
+
+## Version 8 additions and next steps
+| Feature | Status |
+|---|---|
+| Fail-closed authentication, mandatory setup, app PIN, fresh-auth gates | Tested (unit + emulator); device acceptance pending |
+| Security Centre, Data Health Centre | Implemented |
+| Release evidence, SBOM, OSV scan, emulator tests in CI | Tested |
+| Authentication-bound database key with encrypted ingestion queue | Planned (evaluate; see audit L-1) |
+| Database-key recovery screen | Planned (audit L-3) |
+| R8 shrinking with keep rules and device test pass | Planned |
+| Dependency refresh (SQLCipher, Biometric, Room) with migration tests | Planned |
+| Detailed sync metrics (processing delay, queue, next window) | Partial (existing Sync health); planned |
+| Merchant screen, bulk categorisation, rules editor UI | Planned (P2) |
+| Subscriptions, budgets, statement import and reconciliation, loans, net worth, forecasting | Planned (P1 to P3, in that order) |

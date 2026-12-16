@@ -36,6 +36,9 @@ Persistent log so development can resume in any later session. Update this file 
 ## Session 1, on-device feedback round 1 (16 Dec 2026)
 Arun installed via ADB (Play Protect's India enhanced fraud protection blocks file-manager installs of SMS apps; ADB is not an internet-sideloading source). Feedback fixed: no delete option; a fake "₹10,00,000 credited" SMS counted as income; Home not refreshing; own cards/accounts not used to detect transfers and card settlements; wanted Excel export of messages. See RELEASE_NOTES. Core tests now 33/33. Re-check version 2 runs automatically after update.
 
+## Session 1, version 8 security upgrade (16 Dec 2026)
+External audit of 0.1.7 validated: fail-open lock confirmed, plus a second critical bypass (unlocked state restored after process death). Both fixed. Added mandatory setup, strong biometric crypto binding, app PIN, fresh-auth gates, encrypted backup/restore, export consent and minimisation, privacy defaults, Security Centre, Data Health, CI release evidence and emulator tests. Build 9: signature MATCH, no INTERNET, 49 core + 7 app unit + 9 device tests passed. See docs/v8/. Release gate: on-device acceptance (INSTALL_VIVO section 8).
+
 ## Next steps (in order)
 1. Done: private repo arunashan-coder/moneylens, CI green. Signing secrets added; release builds signed from run #5.
 2. Install on the Fold5, run acceptance checklist, collect any unrecognised real SMS formats (anonymise before sharing).
