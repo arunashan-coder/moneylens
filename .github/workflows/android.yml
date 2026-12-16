@@ -38,14 +38,26 @@ jobs:
             mkdir -p "$RUNNER_TEMP/signing"
             # Tolerate spaces/line breaks introduced when the value was copied on a phone.
             CLEAN=$(printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t')
-            echo "Secret length after cleaning: ${#CLEAN} characters (expected 5736)"
-            if ! printf '%s' "$CLEAN" | base64 -d > "$RUNNER_TEMP/signing/release.keystore" 2>/dev/null; then
-              echo "::error::MONEYLENS_KEYSTORE_BASE64 is not valid base64. Re-paste only the long line from the secrets file, nothing else."
-              exit 1
-            fi
+            echo "Secret length after cleaning: ${#CLEAN} characters"
             KPW=$(printf '%s' "$KEYSTORE_PW" | tr -d ' \r\n\t')
-            if ! keytool -list -keystore "$RUNNER_TEMP/signing/release.keystore" -storepass "$KPW" -alias moneylens >/dev/null 2>&1; then
-              echo "::error::Keystore decoded but the password or alias does not match. Re-check MONEYLENS_KEYSTORE_PASSWORD."
+            # If surrounding text was pasted too, keep only the base64 run holding the PKCS12 key (starts "MII"),
+            # then trim trailing characters until the keystore opens with the password.
+            KEYPART=$(printf '%s' "$CLEAN" | grep -oE 'MII[A-Za-z0-9+/]+=*' | awk '{ print length, $0 }' | sort -rn | head -1 | cut -d' ' -f2-)
+            [ -z "$KEYPART" ] && KEYPART="$CLEAN"
+            KS="$RUNNER_TEMP/signing/release.keystore"
+            OK=""
+            for TRIM in $(seq 0 120); do
+              LEN=$(( ${#KEYPART} - TRIM ))
+              [ $LEN -le 0 ] && break
+              CAND="${KEYPART:0:$LEN}"
+              if printf '%s' "$CAND" | base64 -d > "$KS" 2>/dev/null && keytool -list -keystore "$KS" -storepass "$KPW" -alias moneylens >/dev/null 2>&1; then
+                OK=1
+                if [ $LEN -ne ${#CLEAN} ]; then echo "Ignored $(( ${#CLEAN} - LEN )) extra characters pasted around the key."; fi
+                break
+              fi
+            done
+            if [ -z "$OK" ]; then
+              echo "::error::Could not open the signing key. Re-paste MONEYLENS_KEYSTORE_BASE64 (only the long line) and check MONEYLENS_KEYSTORE_PASSWORD."
               exit 1
             fi
             echo "Signing key verified."
