@@ -297,13 +297,28 @@ class FinanceRepository(
 
     private fun time(ms: Long) = Instant.ofEpochMilli(ms).atZone(com.moneylens.core.DateParsing.IST).format(iso)
 
-    private fun csv(s: String?): String {
-        val v = s ?: ""
-        return if (v.any { it == ',' || it == '"' || it == '\n' }) "\"" + v.replace("\"", "\"\"") + "\"" else v
-    }
+    private fun csv(s: String?): String = com.moneylens.core.security.ExportSafety.csvField(s)
 
-    suspend fun exportCsv(out: OutputStream): Int {
-        val rows = t.all().sortedBy { it.txnTime }
+    /**
+     * What a plaintext export may contain. Defaults are the minimum: no SMS text, no references,
+     * UPI IDs or account digits, no inbox audit.
+     */
+    data class ExportOptions(
+        val range: DateRange? = null,
+        val includeSmsText: Boolean = false,
+        val includeIdentifiers: Boolean = false,
+        val includeInboxAudit: Boolean = false,
+    )
+
+    private suspend fun exportRows(o: ExportOptions): List<TransactionEntity> =
+        t.all().filter { o.range == null || o.range.contains(it.txnTime) }.sortedBy { it.txnTime }.map {
+            if (o.includeIdentifiers) it
+            else it.copy(reference = null, upiId = null, accountMask = null, senderId = null,
+                merchantRaw = if (o.includeSmsText) it.merchantRaw else null, explanation = "")
+        }
+
+    suspend fun exportCsv(out: OutputStream, o: ExportOptions = ExportOptions()): Int {
+        val rows = exportRows(o)
         val custom = db.knowledge().categories()
         out.bufferedWriter().use { w ->
             w.write("id,date,amount,currency,direction,type,category,merchant,institution,account,method,reference,status,excluded,duplicate,notes,tags,context,source,confidence\n")
@@ -326,8 +341,8 @@ class FinanceRepository(
      * verdict MoneyLens gives it today. Personal messages (from phone numbers) are never exported;
      * OTP texts are hidden.
      */
-    suspend fun exportXlsx(out: OutputStream, inbox: com.moneylens.app.ingest.SmsInbox?, progress: (String) -> Unit = {}): Int {
-        val rows = t.all().sortedBy { it.txnTime }
+    suspend fun exportXlsx(out: OutputStream, inbox: com.moneylens.app.ingest.SmsInbox?, o: ExportOptions = ExportOptions(), progress: (String) -> Unit = {}): Int {
+        val rows = exportRows(o)
         val custom = db.knowledge().categories()
         val accounts = db.accounts().all().associateBy { it.id }
         val byId = rows.associateBy { it.id }
@@ -350,6 +365,7 @@ class FinanceRepository(
                     if (counted) "Yes" else "No", r.reviewReason?.let { ReviewReason.label(it) }, r.linkedId, r.linkType,
                     r.notes, r.tags, r.context, r.confidence, r.source, r.explanation.replace("\n", " | ")))
             }
+            if (o.includeSmsText) {
             progress("Writing bank messages")
             x.startSheet("Bank SMS", listOf("Received date", "Time", "Sender", "MoneyLens verdict", "Message type", "Transaction ID",
                 "Amount", "Direction", "Nature", "Merchant", "Message text", "Note"),
@@ -360,13 +376,14 @@ class FinanceRepository(
                     tx?.let { XlsxWriter.amount(it.amountMinor) }, tx?.let { if (it.direction == "DEBIT") "Out" else "In" },
                     tx?.event()?.label, tx?.displayName(), m.body ?: "(text not kept: retention setting)", m.note))
             }
+            }
             x.startSheet("Accounts", listOf("Institution", "Account", "Type", "Name", "Last reported balance", "Balance date", "First seen", "Last seen"),
                 listOf(22, 10, 18, 20, 16, 12, 12, 12))
             for (a in accounts.values.sortedBy { it.institution }) {
-                x.row(x.text(a.institution, "XX${a.mask}", a.type, a.displayName, a.lastBalanceMinor?.let { XlsxWriter.amount(it) },
+                x.row(x.text(a.institution, if (o.includeIdentifiers) "XX${a.mask}" else "(hidden)", a.type, a.displayName, a.lastBalanceMinor?.let { XlsxWriter.amount(it) },
                     a.lastBalanceAt?.let { d(it) }, d(a.firstSeen), d(a.lastSeen)))
             }
-            if (inbox != null && inbox.hasReadPermission()) {
+            if (inbox != null && o.includeSmsText && o.includeInboxAudit && inbox.hasReadPermission()) {
                 progress("Reading SMS inbox")
                 x.startSheet("Inbox audit", listOf("Received date", "Time", "Sender", "What MoneyLens sees", "In MoneyLens?", "Amount", "Direction",
                     "Merchant / counterparty", "Account", "Reference", "Message text"),
@@ -416,15 +433,15 @@ class FinanceRepository(
         else -> status.lowercase()
     }
 
-    suspend fun exportJson(out: OutputStream): Int {
-        val rows = t.all().sortedBy { it.txnTime }
+    suspend fun exportJson(out: OutputStream, o: ExportOptions = ExportOptions()): Int {
+        val rows = exportRows(o)
         val accounts = db.accounts().all()
         val root = org.json.JSONObject()
         root.put("format", "moneylens-export-v1")
         root.put("exportedAt", time(now()))
         root.put("accounts", org.json.JSONArray().apply {
             accounts.forEach { a -> put(org.json.JSONObject().apply {
-                put("id", a.id); put("institution", a.institution); put("mask", a.mask); put("type", a.type)
+                put("id", a.id); put("institution", a.institution); put("mask", if (o.includeIdentifiers) a.mask else "hidden"); put("type", a.type)
                 put("name", a.displayName ?: org.json.JSONObject.NULL); put("lastReportedBalanceMinor", a.lastBalanceMinor ?: org.json.JSONObject.NULL)
             }) }
         })

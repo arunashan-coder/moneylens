@@ -64,12 +64,14 @@ fun SettingsScreen(back: () -> Unit, open: (String) -> Unit, vm: SettingsViewMod
     var family by remember(s.familyNames) { mutableStateOf(s.familyNames.joinToString(", ")) }
     var confirmDelete by remember { mutableStateOf(false) }
     val stamp = LocalDate.now().format(DateTimeFormatter.ISO_DATE)
-    val csv = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri -> if (uri != null) vm.export(uri, false) }
-    val json = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri -> if (uri != null) vm.export(uri, true) }
-    var includeInbox by rememberSaveable { mutableStateOf(true) }
+    val auth = com.moneylens.app.security.LocalAuth.current
     val exporting by vm.exporting.collectAsStateWithLifecycle()
-    val xlsx = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")) { uri ->
-        if (uri != null) vm.exportExcel(uri, includeInbox)
+    var exportDialog by remember { mutableStateOf(false) }
+    var pending by remember { mutableStateOf<Pair<SettingsViewModel.ExportFormat, com.moneylens.app.data.FinanceRepository.ExportOptions>?>(null) }
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        val p = pending
+        if (uri != null && p != null) vm.export(uri, p.first, p.second)
+        pending = null
     }
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
@@ -92,13 +94,20 @@ fun SettingsScreen(back: () -> Unit, open: (String) -> Unit, vm: SettingsViewMod
         SectionTitle("Security and privacy")
         AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp)) {
-                ToggleRow("Lock with fingerprint / screen lock", s.appLock) { vm.lock(it) }
-                ToggleRow("Block screenshots and screen recording", s.screenshotProtection) { vm.secure(it) }
-                ToggleRow("Privacy mode (hide amounts)", s.privacyMode) { vm.privacy(it) }
+                OutlinedButton(onClick = { open("security") }, modifier = Modifier.fillMaxWidth()) { Text("Security Centre, lock settings and encrypted backup") }
+                // Turning a protection OFF needs fresh authentication; turning it ON never does.
+                ToggleRow("Block screenshots and screen recording", s.screenshotProtection) { v ->
+                    if (v) vm.secure(true) else auth.require("Turn off screenshot protection") { vm.secure(false) }
+                }
+                ToggleRow("Privacy mode (hide amounts in the app)", s.privacyMode) { v ->
+                    if (v) vm.privacy(true) else auth.require("Show amounts") { vm.privacy(false) }
+                }
                 ToggleRow("Notify me of new transactions", s.notifyNewTransactions) { vm.notify(it) }
-                ToggleRow("Keep a redacted copy of financial SMS text", s.keepSmsText) { vm.keepText(it) }
+                ToggleRow("Keep a redacted copy of financial SMS text", s.keepSmsText) { v ->
+                    if (v) vm.keepText(true) else auth.require("Erase stored SMS text") { vm.keepText(false) }
+                }
                 Text("Turning that off also erases stored SMS text. OTPs and personal messages are never stored either way.", style = MaterialTheme.typography.bodySmall, color = fin.muted)
-                Text("This build has no internet permission: it cannot send your data anywhere. The database is encrypted with a key held in the phone's secure hardware.",
+                Text("This build has no internet permission: it cannot send your data anywhere. See the Security Centre for what has been verified on this phone.",
                     style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(top = 8.dp))
             }
         }
@@ -125,14 +134,10 @@ fun SettingsScreen(back: () -> Unit, open: (String) -> Unit, vm: SettingsViewMod
         SectionTitle("Your data")
         AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Exports are unencrypted files you choose where to save. Keep them safe.", style = MaterialTheme.typography.bodySmall, color = fin.muted)
-                Button(onClick = { xlsx.launch("MoneyLens-$stamp.xlsx") }, enabled = exporting == null, modifier = Modifier.fillMaxWidth()) {
-                    Text(exporting ?: "Export to Excel (all transactions and bank SMS)")
-                }
-                ToggleRow("Include an inbox audit sheet: every bank/business SMS on the phone and how MoneyLens reads it (personal messages excluded, OTPs hidden)", includeInbox) { includeInbox = it }
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { csv.launch("moneylens-$stamp.csv") }) { Text("Export CSV (Excel)") }
-                    OutlinedButton(onClick = { json.launch("moneylens-$stamp.json") }) { Text("Export JSON") }
+                Text("For a safe copy of everything, use an encrypted backup (Security Centre). Exports below are readable files for analysis.",
+                    style = MaterialTheme.typography.bodySmall, color = fin.muted)
+                OutlinedButton(onClick = { exportDialog = true }, enabled = exporting == null, modifier = Modifier.fillMaxWidth()) {
+                    Text(exporting ?: "Export for analysis (unencrypted)…")
                 }
                 OutlinedButton(onClick = { open("import") }) { Text("Import SMS history") }
                 OutlinedButton(onClick = { open("diagnostics") }) { Text("Sync health") }
@@ -149,8 +154,56 @@ fun SettingsScreen(back: () -> Unit, open: (String) -> Unit, vm: SettingsViewMod
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
         title = { Text("Delete everything?") },
         text = { Text("All transactions, accounts, rules and settings stored by MoneyLens on this phone will be erased. Your SMS inbox is not touched. This cannot be undone.") },
-        confirmButton = { TextButton(onClick = { vm.deleteAll(); confirmDelete = false }) { Text("Delete", color = fin.expense) } },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; auth.require("Delete all MoneyLens data") { vm.deleteAll() } }) { Text("Delete", color = fin.expense) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
+    if (exportDialog) ExportDialog(onDismiss = { exportDialog = false }) { format, opts ->
+        exportDialog = false
+        auth.require("Export unencrypted data") {
+            pending = format to opts
+            exportLauncher.launch("MoneyLens-$stamp.${format.ext}")
+        }
+    }
+}
+
+/** Plaintext export: explicit choices, minimal by default, explicit acknowledgement. */
+@Composable
+private fun ExportDialog(onDismiss: () -> Unit, onExport: (SettingsViewModel.ExportFormat, com.moneylens.app.data.FinanceRepository.ExportOptions) -> Unit) {
+    var format by remember { mutableStateOf(SettingsViewModel.ExportFormat.EXCEL) }
+    var period by remember { mutableStateOf(com.moneylens.core.Period.LIFETIME) }
+    var sms by remember { mutableStateOf(false) }
+    var ids by remember { mutableStateOf(false) }
+    var inbox by remember { mutableStateOf(false) }
+    var ack by remember { mutableStateOf(false) }
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Export for analysis") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Format", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    SettingsViewModel.ExportFormat.values().forEach { f -> FilterChip(format == f, { format = f }, { Text(f.label) }) }
+                }
+                Text("Period", style = MaterialTheme.typography.labelLarge)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(com.moneylens.core.Period.LIFETIME, com.moneylens.core.Period.FINANCIAL_YEAR, com.moneylens.core.Period.LAST_6_MONTHS)
+                        .forEach { p -> FilterChip(period == p, { period = p }, { Text(if (p == com.moneylens.core.Period.LIFETIME) "All" else p.label) }) }
+                }
+                ToggleRow("Include bank SMS text", sms) { sms = it; if (!it) inbox = false }
+                ToggleRow("Include references, UPI IDs and account digits", ids) { ids = it }
+                if (format == SettingsViewModel.ExportFormat.EXCEL && sms) ToggleRow("Add inbox audit sheet (every bank/business SMS on the phone; personal messages never included, OTPs hidden)", inbox) { inbox = it }
+                Text("Text that could act as a spreadsheet formula is neutralised.", style = MaterialTheme.typography.bodySmall)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(ack, { ack = it })
+                    Text("I understand this file is NOT encrypted. Once saved outside MoneyLens, it is not protected by the app lock.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(enabled = ack, onClick = {
+                onExport(format, com.moneylens.app.data.FinanceRepository.ExportOptions(
+                    range = if (period == com.moneylens.core.Period.LIFETIME) null else period.range(),
+                    includeSmsText = sms, includeIdentifiers = ids, includeInboxAudit = inbox && sms))
+            }) { Text("Continue") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } })
 }
 
 @Composable

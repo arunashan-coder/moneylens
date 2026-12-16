@@ -84,6 +84,8 @@ fun ReviewScreen(back: () -> Unit, open: (String) -> Unit, vm: ReviewViewModel =
     val custom by vm.custom.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(0) }
     var categorising by remember { mutableStateOf<Long?>(null) }
+    var smsVisible by remember { mutableStateOf(false) }
+    val auth = com.moneylens.app.security.LocalAuth.current
     val fin = LocalFin.current
     val dups = items.filter { it.txn.reviewReason == ReviewReason.PROBABLE_DUPLICATE }
     val transfers = items.filter { it.txn.reviewReason == ReviewReason.TRANSFER_SUGGESTED }
@@ -143,7 +145,7 @@ fun ReviewScreen(back: () -> Unit, open: (String) -> Unit, vm: ReviewViewModel =
                                 val held = r.txn.reviewReason in setOf(ReviewReason.SUSPECTED_SPAM, ReviewReason.UNTRUSTED_SENDER)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(12.dp)) {
                                     if (held) {
-                                        Button(onClick = { vm.delete(r.txn.id) }) { Text("Delete: fake") }
+                                        Button(onClick = { auth.require("Delete transaction") { vm.delete(r.txn.id) } }) { Text("Delete: fake") }
                                         OutlinedButton(onClick = { vm.ok(r.txn.id) }) { Text("Real, count it") }
                                     } else {
                                         Button(onClick = { vm.ok(r.txn.id) }) { Text("Looks right") }
@@ -155,6 +157,7 @@ fun ReviewScreen(back: () -> Unit, open: (String) -> Unit, vm: ReviewViewModel =
                     }
                 }
                 else -> {
+                    if (!smsVisible) item { Button(onClick = { auth.require("Show bank messages") { smsVisible = true } }) { Text("Show message text") } }
                     item { Text("Messages that looked like transactions but could not be read. They are never counted. If one is a real transaction, add it manually and tell us the format (see Maintenance guide).",
                         style = MaterialTheme.typography.bodySmall, color = fin.muted) }
                     if (unparsed.isEmpty()) item { Text("None.", color = fin.muted) }
@@ -162,7 +165,7 @@ fun ReviewScreen(back: () -> Unit, open: (String) -> Unit, vm: ReviewViewModel =
                         AppCard(Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(14.dp)) {
                                 Text("${s.sender ?: "?"} · ${fmtDateTime(s.receivedAt)}", style = MaterialTheme.typography.labelSmall, color = fin.muted)
-                                Text(s.body ?: "(text not kept)", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                                if (smsVisible) Text(s.body ?: "(text not kept)", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
                             }
                         }
                     }

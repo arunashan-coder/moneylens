@@ -99,7 +99,10 @@ class SmsReceiver : BroadcastReceiver() {
                 val g = AppGraph.get(app)
                 g.prefs.setLastSmsDetected(now)
                 val notify = g.prefs.snapshot().notifyNewTransactions
-                g.ingestion.ingest(messages, "RECEIVER", onNewTransaction = { t -> if (notify) Notifier.newTransaction(app, t, g.prefs.snapshot().privacyMode) })
+                g.ingestion.ingest(messages, "RECEIVER", onNewTransaction = { t ->
+                    // Generic text by default; amounts only if the user explicitly enabled them.
+                    if (notify) Notifier.newTransaction(app, t, privacy = !g.prefs.snapshot().notificationShowAmounts)
+                })
                 SummaryWidgetUpdater.request(app)
             } catch (e: Exception) {
                 Sync.reconcileNow(app)
@@ -263,12 +266,16 @@ object Notifier {
         }
     }
 
+    /** Notification body. Private (default): reveals nothing about the transaction. */
+    fun contentText(t: TransactionEntity, privacy: Boolean): String =
+        if (privacy) "New transaction recorded"
+        else "${if (t.direction == "DEBIT") "Debit" else "Credit"} ${Money.format(t.amountMinor, t.currency)} · ${t.displayName()}"
+
     fun newTransaction(context: Context, t: TransactionEntity, privacy: Boolean) {
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         ensureChannel(context)
-        val verb = if (t.direction == "DEBIT") "Debit" else "Credit"
-        val text = if (privacy) "$verb recorded. Open MoneyLens to view." else "$verb ${Money.format(t.amountMinor, t.currency)} · ${t.displayName()}"
+        val text = contentText(t, privacy)
         val pi = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)

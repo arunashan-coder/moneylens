@@ -21,6 +21,7 @@ class AppGraph private constructor(val app: Context) {
     val db: AppDatabase by lazy { AppDatabase.build(app) }
     val ingestion: IngestionEngine by lazy { IngestionEngine(db, prefs) }
     val repo: FinanceRepository by lazy { FinanceRepository(app, db, prefs, ingestion) }
+    val backup: com.moneylens.app.data.BackupManager by lazy { com.moneylens.app.data.BackupManager(db, prefs) }
 
     companion object {
         @Volatile private var instance: AppGraph? = null

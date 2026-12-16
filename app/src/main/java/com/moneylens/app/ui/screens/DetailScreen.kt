@@ -70,6 +70,8 @@ fun DetailScreen(back: () -> Unit, open: (String) -> Unit, paneId: Long? = null)
     var renaming by rememberSaveable { mutableStateOf(false) }
     var editingNotes by rememberSaveable { mutableStateOf(false) }
     var confirmDelete by rememberSaveable { mutableStateOf(false) }
+    var showSms by remember { mutableStateOf(false) } // not saveable: re-hidden after recreation
+    val auth = com.moneylens.app.security.LocalAuth.current
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -195,7 +197,8 @@ fun DetailScreen(back: () -> Unit, open: (String) -> Unit, paneId: Long? = null)
                 AppCard(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
                     Column(Modifier.padding(14.dp)) {
                         Text("${s.sender ?: "?"} · ${fmtDateTime(s.receivedAt)} · ${s.status.lowercase()}", style = MaterialTheme.typography.labelSmall, color = fin.muted)
-                        Text(s.body ?: "(Text not kept: your data-retention setting)", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                        if (showSms) Text(s.body ?: "(Text not kept: your data-retention setting)", style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace))
+                        else TextButton(onClick = { auth.require("Show bank message") { showSms = true } }) { Text("Show message text") }
                         s.note?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = fin.muted) }
                     }
                 }
@@ -214,7 +217,7 @@ fun DetailScreen(back: () -> Unit, open: (String) -> Unit, paneId: Long? = null)
         AlertDialog(onDismissRequest = { confirmDelete = false },
             title = { Text("Delete this transaction?") },
             text = { Text("${t2.displayName()} · ${money(t2.amountMinor, t2.currency)}\n\nIt will be removed from all totals and will not come back on the next inbox scan. The deletion is recorded in the history log.") },
-            confirmButton = { TextButton(onClick = { confirmDelete = false; vm.delete { back() } }) { Text("Delete", color = fin.expense) } },
+            confirmButton = { TextButton(onClick = { confirmDelete = false; auth.require("Delete transaction") { vm.delete { back() } } }) { Text("Delete", color = fin.expense) } },
             dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
     }
     if (picking && t2 != null) {

@@ -26,7 +26,11 @@ object ParserRegistry {
         data class Info(val kind: MessageKind, val institution: String?, val accountMask: String?, val balanceMinor: Long?) : Outcome()
     }
 
+    /** Bank alerts are short. Anything far longer is not an alert, and is never fed to the regexes. */
+    const val MAX_BODY_CHARS = 2_000
+
     fun process(sms: RawSms): Outcome {
+        if (sms.body.length > MAX_BODY_CHARS || sms.body.isBlank()) return Outcome.Ignored(MessageKind.NON_FINANCIAL)
         val kind = MessageClassifier.classify(sms.body)
         val sender = Institutions.identify(sms.sender, sms.body)
         when (kind) {

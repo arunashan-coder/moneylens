@@ -81,6 +81,16 @@ jobs:
           mkdir -p out
           cp app/build/outputs/apk/release/app-release.apk "out/MoneyLens-${{ github.run_number }}.apk"
 
+      - name: Release evidence (signature, permissions, 16 KB, SBOM, OSV)
+        if: steps.signing.outputs.signed == 'true'
+        run: |
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          ./gradlew --no-daemon -q :app:dependencies --configuration releaseRuntimeClasspath > out/deps.txt
+          python3 tools/ci/release_evidence.py "out/MoneyLens-${{ github.run_number }}.apk" "$BT" out/deps.txt out \
+            ff33b436b58ffc2cbe4b1938233878d5de1332b8f9ec4ee74bab7fbb7620cd2c
+          echo "--- Room schema (exported) ---"
+          find app/schemas -name '*.json' -exec sh -c 'echo "FILE $1"; cat "$1"' _ {} \;
+
       - name: Build debug test APK (no signing secret)
         if: steps.signing.outputs.signed != 'true'
         run: |
@@ -95,7 +105,10 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: MoneyLens-apk-${{ github.run_number }}
-          path: out/*.apk
+          path: |
+            out/*.apk
+            out/release-evidence.md
+            out/sbom.cdx.json
           retention-days: 30
 
       - name: Upload test reports
@@ -112,3 +125,36 @@ jobs:
       - name: Clean up signing key
         if: always()
         run: rm -rf "$RUNNER_TEMP/signing"
+
+  device-tests:
+    # Security and integration tests on a real Android 14 emulator.
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Instrumented tests on emulator (API 34)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          script: ./gradlew --no-daemon :app:connectedDebugAndroidTest
+      - name: Upload device test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: device-test-reports-${{ github.run_number }}
+          path: app/build/reports/androidTests/
+          retention-days: 30

@@ -61,7 +61,8 @@ class XlsxWriter(out: OutputStream) : AutoCloseable {
         when (x) {
             is Cell -> x
             null -> Cell.Text(null)
-            else -> Cell.Text(x.toString())
+            // Untrusted text (merchant names, SMS) is neutralised against formula injection.
+            else -> Cell.Text(com.moneylens.core.security.ExportSafety.cell(x.toString()))
         }
     }
 

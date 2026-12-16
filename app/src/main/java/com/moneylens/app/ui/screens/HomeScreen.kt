@@ -20,6 +20,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
@@ -83,6 +85,8 @@ private fun HomeContent(open: (String) -> Unit, vm: HomeViewModel) {
                     Text("MoneyLens", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
                     Text(period.label, style = MaterialTheme.typography.headlineMedium)
                 }
+                IconButton(onClick = { open("security") }) { Icon(Icons.Default.Lock, "Security Centre") }
+                IconButton(onClick = { open("datahealth") }) { Icon(Icons.Default.CheckCircle, "Data health") }
                 IconButton(onClick = { open("diagnostics") }) { Icon(Icons.Default.Refresh, "Sync health") }
                 IconButton(onClick = { open("settings") }) { Icon(Icons.Default.Settings, "Settings") }
             }
@@ -123,6 +127,16 @@ private fun HomeContent(open: (String) -> Unit, vm: HomeViewModel) {
                         }
                         Text(parts.joinToString(" · "), style = MaterialTheme.typography.bodySmall, color = fin.muted)
                     }
+                }
+            }
+        }
+        val lastBackup = st.settings.lastBackupAt
+        if (st.recent.isNotEmpty() && (lastBackup == null || System.currentTimeMillis() - lastBackup > 30L * 86_400_000)) item {
+            AppCard(Modifier.fillMaxWidth().padding(top = 12.dp), onClick = { open("security") }) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(if (lastBackup == null) "No encrypted backup yet" else "Backup is over 30 days old", style = MaterialTheme.typography.titleMedium)
+                    Text("If this phone is lost or reset, your MoneyLens history cannot be recovered without one. Tap to create it.",
+                        style = MaterialTheme.typography.bodySmall, color = fin.muted)
                 }
             }
         }

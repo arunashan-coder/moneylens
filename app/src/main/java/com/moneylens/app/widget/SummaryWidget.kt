@@ -33,6 +33,11 @@ class SummaryWidget : AppWidgetProvider() {
 }
 
 object SummaryWidgetUpdater {
+    /** Home-screen widget text. Hidden by default: the home screen is visible without unlocking MoneyLens. */
+    fun widgetLines(showAmounts: Boolean, todayMinor: Long, monthMinor: Long): Pair<String, String> =
+        if (!showAmounts) "Today: ₹ ••••" to "This month: ₹ ••••"
+        else ("Today: " + Money.format(todayMinor)) to ("This month: " + Money.format(monthMinor))
+
     fun request(context: Context) {
         CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { render(context.applicationContext) } }
     }
@@ -44,15 +49,14 @@ object SummaryWidgetUpdater {
         val g = AppGraph.get(context)
         val s = g.prefs.snapshot()
         val views = RemoteViews(context.packageName, R.layout.widget_summary)
-        if (s.privacyMode) {
-            views.setTextViewText(R.id.w_today, "Today: ₹ ••••")
-            views.setTextViewText(R.id.w_month, "This month: ₹ ••••")
-        } else {
+        val show = s.widgetShowAmounts && !s.privacyMode
+        val lines = if (!show) widgetLines(false, 0, 0) else {
             val today = Ledger.summarize(g.repo.range(Period.TODAY.range()).map { it.toLedger() })
             val month = Ledger.summarize(g.repo.range(Period.THIS_MONTH.range()).map { it.toLedger() })
-            views.setTextViewText(R.id.w_today, "Today: " + Money.format(today.netExpenseMinor))
-            views.setTextViewText(R.id.w_month, "This month: " + Money.format(month.netExpenseMinor))
+            widgetLines(true, today.netExpenseMinor, month.netExpenseMinor)
         }
+        views.setTextViewText(R.id.w_today, lines.first)
+        views.setTextViewText(R.id.w_month, lines.second)
         val last = listOfNotNull(s.lastReconcileAt, s.lastSmsDetectedAt).maxOrNull()
         views.setTextViewText(R.id.w_sync, if (last == null) "Not synced yet" else "Synced " + SimpleDateFormat("d MMM, HH:mm", Locale("en", "IN")).format(Date(last)))
         val pi = PendingIntent.getActivity(context, 1, Intent(context, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)

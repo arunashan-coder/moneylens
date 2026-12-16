@@ -64,6 +64,12 @@ interface SourceDao {
 
     @Query("SELECT * FROM source_messages WHERE status != 'IGNORED' ORDER BY receivedAt")
     suspend fun allStored(): List<SourceMessageEntity>
+
+    @Query("SELECT * FROM source_messages ORDER BY id")
+    suspend fun all(): List<SourceMessageEntity>
+
+    @Insert
+    suspend fun insertAll(list: List<SourceMessageEntity>)
 }
 
 @Dao
@@ -110,6 +116,9 @@ interface TransactionDao {
     @Query("SELECT * FROM transactions")
     suspend fun all(): List<TransactionEntity>
 
+    @Insert
+    suspend fun insertAll(list: List<TransactionEntity>)
+
     @Query("SELECT COUNT(*) FROM transactions")
     fun observeCount(): Flow<Int>
 
@@ -151,6 +160,9 @@ interface AccountDao {
 
     @Query("SELECT * FROM accounts")
     suspend fun all(): List<AccountEntity>
+
+    @Insert
+    suspend fun insertAll(list: List<AccountEntity>)
 
     @Query("DELETE FROM accounts WHERE isDemo = 1")
     suspend fun deleteDemo()
@@ -202,6 +214,18 @@ interface KnowledgeDao {
 
     @Query("DELETE FROM rules")
     suspend fun deleteAllRules()
+
+    @Query("DELETE FROM custom_categories")
+    suspend fun deleteAllCategories()
+
+    @Insert
+    suspend fun insertOverrides(list: List<MerchantOverrideEntity>)
+
+    @Insert
+    suspend fun insertRules(list: List<RuleEntity>)
+
+    @Insert
+    suspend fun insertCategories(list: List<CustomCategoryEntity>)
 }
 
 @Dao
@@ -223,6 +247,12 @@ interface LogDao {
 
     @Query("DELETE FROM audit_log")
     suspend fun deleteAllAudit()
+
+    @Query("SELECT * FROM audit_log ORDER BY id")
+    suspend fun allAudit(): List<AuditEntity>
+
+    @Insert
+    suspend fun insertAudit(list: List<AuditEntity>)
 
     @Query("DELETE FROM sync_log")
     suspend fun deleteAllSync()
@@ -291,17 +321,11 @@ object DatabaseKey {
         }
     }
 
-    private fun wrappingKey(): SecretKey {
-        val ks = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
-        (ks.getKey(ALIAS, null) as? SecretKey)?.let { return it }
-        val gen = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
-        gen.init(
-            KeyGenParameterSpec.Builder(ALIAS, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
-                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                .setKeySize(256)
-                .build(),
-        )
-        return gen.generateKey()
-    }
+    private fun wrappingKey(): SecretKey =
+        // Existing installs keep their original key; new installs request StrongBox when available.
+        com.moneylens.app.security.Keys.getOrCreate(ALIAS, KeyProperties.KEY_ALGORITHM_AES) {
+            it.setBlockModes(KeyProperties.BLOCK_MODE_GCM).setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE).setKeySize(256)
+        }
+
+    const val KEY_ALIAS = ALIAS
 }

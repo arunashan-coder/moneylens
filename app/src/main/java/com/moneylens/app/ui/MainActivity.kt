@@ -56,6 +56,14 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.moneylens.app.ingest.Sync
+import android.os.Build
+import androidx.compose.runtime.CompositionLocalProvider
+import com.moneylens.app.security.AppLock
+import com.moneylens.app.security.AuthController
+import com.moneylens.app.security.LocalAuth
+import com.moneylens.app.security.LockScreen
+import com.moneylens.app.security.PinDialog
+import com.moneylens.app.security.SecuritySetupScreen
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.launch
 import com.moneylens.app.ui.screens.AccountsScreen
@@ -75,86 +83,77 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class MainActivity : FragmentActivity() {
     private val vm: MainViewModel by viewModels()
-    private var unlocked by mutableStateOf(false)
-    private var backgroundedAt = 0L
-    private val lockAfterMs = 60_000L
+    private lateinit var auth: AuthController
+    private var autoPrompt = true
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Secure by default from the very first frame: no screenshots, no Recents thumbnail, no tapjacking.
+        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        if (Build.VERSION.SDK_INT >= 31) window.setHideOverlayWindows(true)
         enableEdgeToEdge()
-        unlocked = savedInstanceState?.getBoolean("unlocked") ?: false
+        window.decorView.filterTouchesWhenObscured = true
+        val prefs = com.moneylens.app.di.AppGraph.get(this).prefs
+        auth = AuthController(this, prefs)
+        lifecycleScope.launch { prefs.migrateSensitive() }
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
+            val unlocked by AppLock.unlocked.collectAsStateWithLifecycle()
             val s = settings
-            LaunchedEffect(s?.screenshotProtection) {
-                if (s?.screenshotProtection != false) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-                else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            LaunchedEffect(s?.pinConfigured) { auth.setPinConfigured(s?.pinConfigured == true) }
+            LaunchedEffect(s?.screenshotProtection, unlocked) {
+                // While locked the window is always secure, whatever the user's screenshot preference.
+                val secure = !unlocked || s?.screenshotProtection != false
+                if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!secure)
             }
             MoneyLensTheme(privacy = s?.privacyMode == true) {
-                Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    when {
-                        s == null -> Box(Modifier.fillMaxSize())
-                        s.appLock && !unlocked -> LockScreen { authenticate() }
-                        !s.onboardingDone -> OnboardingScreen(onDone = { vm.finishOnboarding() })
-                        else -> {
-                            val width = calculateWindowSizeClass(this@MainActivity).widthSizeClass
-                            AppShell(expanded = width != WindowWidthSizeClass.Compact)
+                CompositionLocalProvider(LocalAuth provides auth) {
+                    Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        when {
+                            s == null -> Box(Modifier.fillMaxSize())
+                            !s.onboardingDone -> OnboardingScreen(onDone = { vm.finishOnboarding() })
+                            !s.securitySetupDone -> SecuritySetupScreen(auth, prefs, s.pinConfigured, s.lockTimeoutMs)
+                            !unlocked -> LockScreen(auth, s.pinConfigured)
+                            else -> {
+                                val width = calculateWindowSizeClass(this@MainActivity).widthSizeClass
+                                AppShell(expanded = width != WindowWidthSizeClass.Compact)
+                            }
                         }
+                        PinDialog(auth)
                     }
                 }
             }
         }
     }
 
-    override fun onSaveInstanceState(outState: Bundle) {
-        super.onSaveInstanceState(outState)
-        outState.putBoolean("unlocked", unlocked)
-    }
-
     override fun onStart() {
         super.onStart()
-        // Lock again after a minute in the background. Folding/unfolding does not count.
-        if (backgroundedAt != 0L && SystemClock.elapsedRealtime() - backgroundedAt > lockAfterMs) unlocked = false
-        Sync.reconcileNow(this) // catch up on anything missed while closed
+        // Relock after the chosen timeout, or immediately if the phone screen was turned off.
+        AppLock.onForeground(vm.settings.value?.lockTimeoutMs ?: 0L)
+        autoPrompt = true
+        Sync.reconcileNow(this) // catch up on anything missed while closed (runs whether locked or not)
         com.moneylens.app.data.DataEvents.bump()
-        // One-time clean-up of existing data when the rules have improved since the last check.
         lifecycleScope.launch {
             val s = vm.settingsOnce()
             if (s.onboardingDone && s.recheckedVersion < Sync.RECHECK_VERSION) Sync.recheck(this@MainActivity)
         }
     }
 
+    override fun onResume() {
+        super.onResume()
+        // Offer the unlock prompt once per return to the app (not in a loop after a cancel).
+        val s = vm.settings.value
+        if (autoPrompt && s != null && s.onboardingDone && s.securitySetupDone && !AppLock.unlocked.value) {
+            autoPrompt = false
+            if (auth.systemUsable() || auth.deviceSecure()) auth.unlockApp()
+        }
+    }
+
     override fun onStop() {
         super.onStop()
-        if (!isChangingConfigurations) backgroundedAt = SystemClock.elapsedRealtime()
-    }
-
-    private fun authenticate() {
-        val authenticators = BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-        if (BiometricManager.from(this).canAuthenticate(authenticators) != BiometricManager.BIOMETRIC_SUCCESS) {
-            // No screen lock set up on the phone: cannot protect the app, so let the user in and tell them in Settings.
-            unlocked = true
-            return
-        }
-        val prompt = BiometricPrompt(this, ContextCompat.getMainExecutor(this), object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) { unlocked = true }
-        })
-        prompt.authenticate(BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock MoneyLens")
-            .setAllowedAuthenticators(authenticators)
-            .build())
-    }
-}
-
-@Composable
-private fun LockScreen(onUnlock: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(12.dp))
-        Text("MoneyLens is locked", style = MaterialTheme.typography.titleLarge)
-        Spacer(Modifier.height(20.dp))
-        Button(onClick = onUnlock) { Text("Unlock") }
+        if (!isChangingConfigurations) AppLock.onBackground()
     }
 }
 
@@ -221,5 +220,7 @@ private fun AppNavHost(nav: NavHostController, twoPane: Boolean) {
         composable("diagnostics") { DiagnosticsScreen(back, open) }
         composable("settings") { SettingsScreen(back, open) }
         composable("import") { ImportScreen(back) }
+        composable("security") { com.moneylens.app.ui.screens.SecurityCentreScreen(back) }
+        composable("datahealth") { com.moneylens.app.ui.screens.DataHealthScreen(back, open) }
     }
 }

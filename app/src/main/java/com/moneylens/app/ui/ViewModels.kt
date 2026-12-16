@@ -429,7 +429,6 @@ class SettingsViewModel @Inject constructor(val repo: FinanceRepository, @Applic
     fun keepText(v: Boolean) = viewModelScope.launch { p.setKeepSmsText(v); if (!v) repo.forgetSmsText() }
     fun notify(v: Boolean) = viewModelScope.launch { p.setNotify(v) }
     fun privacy(v: Boolean) = viewModelScope.launch { p.setPrivacyMode(v) }
-    fun lock(v: Boolean) = viewModelScope.launch { p.setAppLock(v) }
     fun secure(v: Boolean) = viewModelScope.launch { p.setScreenshotProtection(v) }
     fun loadDemo() = viewModelScope.launch { repo.loadDemo(); message.value = "Demo data added. Every demo row carries a DEMO badge." }
     fun removeDemo() = viewModelScope.launch { repo.removeDemo(); message.value = "Demo data removed." }
@@ -437,32 +436,42 @@ class SettingsViewModel @Inject constructor(val repo: FinanceRepository, @Applic
     fun deleteRule(id: Long) = viewModelScope.launch { repo.deleteRule(id) }
     fun deleteOverride(key: String) = viewModelScope.launch { repo.deleteOverride(key) }
 
-    fun export(uri: Uri, json: Boolean) = viewModelScope.launch {
-        val n = withContext(Dispatchers.IO) {
-            ctx.contentResolver.openOutputStream(uri)?.use { if (json) repo.exportJson(it) else repo.exportCsv(it) } ?: -1
-        }
-        message.value = if (n >= 0) "Exported $n transactions." else "Export failed: could not open the file."
-    }
-
     fun startImport(sinceMillis: Long) = Sync.startImport(ctx, sinceMillis)
 
     val exporting = MutableStateFlow<String?>(null)
-    fun exportExcel(uri: Uri, includeInbox: Boolean) = viewModelScope.launch {
+
+    enum class ExportFormat(val label: String, val mime: String, val ext: String) {
+        EXCEL("Excel (.xlsx)", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "xlsx"),
+        CSV("CSV", "text/csv", "csv"),
+        JSON("JSON", "application/json", "json"),
+    }
+
+    /** Plaintext export. The screen only calls this after the user approved plaintext and re-authenticated. */
+    fun export(uri: Uri, format: ExportFormat, o: FinanceRepository.ExportOptions) = viewModelScope.launch {
         exporting.value = "Preparing…"
         val n = try {
             withContext(Dispatchers.IO) {
                 ctx.contentResolver.openOutputStream(uri)?.use { out ->
-                    repo.exportXlsx(out, if (includeInbox) SmsInbox(ctx) else null) { exporting.value = it }
+                    when (format) {
+                        ExportFormat.EXCEL -> repo.exportXlsx(out, if (o.includeInboxAudit) SmsInbox(ctx) else null, o) { exporting.value = it }
+                        ExportFormat.CSV -> repo.exportCsv(out, o)
+                        ExportFormat.JSON -> repo.exportJson(out, o)
+                    }
                 } ?: -1
             }
         } catch (e: Exception) { -2 }
         exporting.value = null
         message.value = when {
-            n >= 0 -> "Excel file saved: $n transactions" + (if (includeInbox) ", plus every bank/business SMS in your inbox with MoneyLens's reading of it." else ".")
+            n >= 0 -> "Exported $n transactions (unencrypted file: it is no longer protected by the MoneyLens lock)."
             n == -1 -> "Export failed: could not open the file."
             else -> "Export failed. Please try again."
         }
     }
+
+    fun setTimeout(ms: Long) = viewModelScope.launch { p.setLockTimeout(ms) }
+    fun notificationAmounts(v: Boolean) = viewModelScope.launch { p.setNotificationAmounts(v) }
+    fun widgetAmounts(v: Boolean) = viewModelScope.launch { p.setWidgetAmounts(v); com.moneylens.app.widget.SummaryWidgetUpdater.request(ctx) }
+    fun removePin() = viewModelScope.launch { p.clearPin() }
 }
 
 @HiltViewModel

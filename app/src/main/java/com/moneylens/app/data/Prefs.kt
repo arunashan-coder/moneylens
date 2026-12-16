@@ -34,6 +34,14 @@ data class Settings(
     val lastError: String? = null,
     val recheckedVersion: Int = 0,
     val lastRecheckSummary: String? = null,
+    // ---- Security (v8)
+    val securitySetupDone: Boolean = false,
+    val lockTimeoutMs: Long = 60_000L,
+    val pinConfigured: Boolean = false,
+    val notificationShowAmounts: Boolean = false,
+    val widgetShowAmounts: Boolean = false,
+    val lastBackupAt: Long? = null,
+    val lastBackupVerifiedAt: Long? = null,
 )
 
 class Prefs(private val context: Context) {
@@ -55,6 +63,17 @@ class Prefs(private val context: Context) {
         val importSummary = stringPreferencesKey("import_summary")
         val lastError = stringPreferencesKey("last_error")
         val rechecked = androidx.datastore.preferences.core.intPreferencesKey("rechecked_version")
+        val setupDone = booleanPreferencesKey("security_setup_done")
+        val timeout = longPreferencesKey("lock_timeout_ms")
+        val pinSalt = stringPreferencesKey("pin_salt")
+        val pinVerifier = stringPreferencesKey("pin_verifier")
+        val pinIter = androidx.datastore.preferences.core.intPreferencesKey("pin_iterations")
+        val pinFailures = androidx.datastore.preferences.core.intPreferencesKey("pin_failures")
+        val pinLockedUntil = longPreferencesKey("pin_locked_until")
+        val notifAmounts = booleanPreferencesKey("notification_amounts")
+        val widgetAmounts = booleanPreferencesKey("widget_amounts")
+        val lastBackup = longPreferencesKey("last_backup_at")
+        val lastVerified = longPreferencesKey("last_backup_verified_at")
         val recheckSummary = stringPreferencesKey("recheck_summary")
     }
 
@@ -63,8 +82,8 @@ class Prefs(private val context: Context) {
     val settings: Flow<Settings> = context.store.data.map { p ->
         Settings(
             onboardingDone = p[K.onboarding] ?: false,
-            ownerNames = split(p[K.owners]),
-            familyNames = split(p[K.family]),
+            ownerNames = split(com.moneylens.app.security.SecretBox.openOrPlain(p[K.owners])),
+            familyNames = split(com.moneylens.app.security.SecretBox.openOrPlain(p[K.family])),
             countFamilyAsExpense = p[K.familyExpense] ?: false,
             keepSmsText = p[K.keepText] ?: true,
             notifyNewTransactions = p[K.notify] ?: true,
@@ -80,14 +99,43 @@ class Prefs(private val context: Context) {
             lastError = p[K.lastError],
             recheckedVersion = p[K.rechecked] ?: 0,
             lastRecheckSummary = p[K.recheckSummary],
+            securitySetupDone = p[K.setupDone] ?: false,
+            lockTimeoutMs = p[K.timeout] ?: 60_000L,
+            pinConfigured = p[K.pinVerifier] != null,
+            notificationShowAmounts = p[K.notifAmounts] ?: false,
+            widgetShowAmounts = p[K.widgetAmounts] ?: false,
+            lastBackupAt = p[K.lastBackup],
+            lastBackupVerifiedAt = p[K.lastVerified],
         )
     }
 
     suspend fun snapshot(): Settings = settings.first()
 
     suspend fun setOnboardingDone(v: Boolean) = context.store.edit { it[K.onboarding] = v }
-    suspend fun setOwnerNames(v: List<String>) = context.store.edit { it[K.owners] = v.joinToString("\n") }
-    suspend fun setFamilyNames(v: List<String>) = context.store.edit { it[K.family] = v.joinToString("\n") }
+    suspend fun setOwnerNames(v: List<String>) = context.store.edit { it[K.owners] = com.moneylens.app.security.SecretBox.seal(v.joinToString("\n")) }
+    suspend fun setFamilyNames(v: List<String>) = context.store.edit { it[K.family] = com.moneylens.app.security.SecretBox.seal(v.joinToString("\n")) }
+
+    /** Re-saves names written by earlier versions in plaintext, now encrypted. */
+    suspend fun migrateSensitive() = context.store.edit { p ->
+        listOf(K.owners, K.family).forEach { k -> p[k]?.let { v -> if (!com.moneylens.app.security.SecretBox.isSealed(v)) p[k] = com.moneylens.app.security.SecretBox.seal(v) } }
+    }
+
+    suspend fun setSecuritySetupDone(v: Boolean) = context.store.edit { it[K.setupDone] = v }
+    suspend fun setLockTimeout(ms: Long) = context.store.edit { it[K.timeout] = ms }
+    suspend fun setNotificationAmounts(v: Boolean) = context.store.edit { it[K.notifAmounts] = v }
+    suspend fun setWidgetAmounts(v: Boolean) = context.store.edit { it[K.widgetAmounts] = v }
+    suspend fun setLastBackup(at: Long) = context.store.edit { it[K.lastBackup] = at; it[K.lastVerified] = at }
+    suspend fun setLastVerified(at: Long) = context.store.edit { it[K.lastVerified] = at }
+
+    data class PinRecord(val salt: String?, val verifier: String?, val iterations: Int, val failures: Int, val lockedUntil: Long)
+    suspend fun pinRecord(): PinRecord = context.store.data.first().let { p ->
+        PinRecord(p[K.pinSalt], p[K.pinVerifier], p[K.pinIter] ?: 0, p[K.pinFailures] ?: 0, p[K.pinLockedUntil] ?: 0L)
+    }
+    suspend fun setPin(salt: String, verifier: String, iterations: Int) = context.store.edit {
+        it[K.pinSalt] = salt; it[K.pinVerifier] = verifier; it[K.pinIter] = iterations; it[K.pinFailures] = 0; it[K.pinLockedUntil] = 0L
+    }
+    suspend fun clearPin() = context.store.edit { it.remove(K.pinSalt); it.remove(K.pinVerifier); it.remove(K.pinIter); it.remove(K.pinFailures); it.remove(K.pinLockedUntil) }
+    suspend fun setPinFailures(failures: Int, lockedUntil: Long) = context.store.edit { it[K.pinFailures] = failures; it[K.pinLockedUntil] = lockedUntil }
     suspend fun setCountFamilyAsExpense(v: Boolean) = context.store.edit { it[K.familyExpense] = v }
     suspend fun setKeepSmsText(v: Boolean) = context.store.edit { it[K.keepText] = v }
     suspend fun setNotify(v: Boolean) = context.store.edit { it[K.notify] = v }
