@@ -96,7 +96,11 @@ class MainActivity : FragmentActivity() {
         window.decorView.filterTouchesWhenObscured = true
         val prefs = com.moneylens.app.di.AppGraph.get(this).prefs
         auth = AuthController(this, prefs)
-        lifecycleScope.launch { prefs.migrateSensitive() }
+        lifecycleScope.launch {
+            prefs.migrateSensitive()
+            // Finish (or discard) a restore interrupted after its database step.
+            runCatching { com.moneylens.app.di.AppGraph.get(this@MainActivity).backup.resumePendingRestore() }
+        }
         setContent {
             val settings by vm.settings.collectAsStateWithLifecycle()
             val unlocked by AppLock.unlocked.collectAsStateWithLifecycle()

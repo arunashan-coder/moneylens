@@ -77,6 +77,7 @@ class SecurityViewModel @Inject constructor(val repo: FinanceRepository, @Applic
     private var pendingPass: CharArray? = null
 
     fun inspect() = viewModelScope.launch {
+        withContext(Dispatchers.IO) { refreshSafety() }
         val s = graph.prefs.snapshot()
         report.value = withContext(Dispatchers.IO) { SecurityInspector.inspect(ctx, graph.db, s) }
     }
@@ -93,7 +94,7 @@ class SecurityViewModel @Inject constructor(val repo: FinanceRepository, @Applic
                 val bytes = graph.backup.create(pass.copyOf())
                 ctx.contentResolver.openOutputStream(uri, "w")?.use { it.write(bytes) } ?: error("Could not open the file")
                 busy.value = "Verifying backup…"
-                val back = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Could not re-read the file")
+                val back = readLimited(uri)
                 val p = graph.backup.open(back, pass.copyOf())
                 graph.prefs.setLastBackup(System.currentTimeMillis())
                 "Encrypted backup saved and verified: ${p.preview.transactions} transactions, ${p.preview.accounts} accounts. Keep the passphrase safe: without it the backup cannot be opened by anyone, including you."
@@ -107,13 +108,40 @@ class SecurityViewModel @Inject constructor(val repo: FinanceRepository, @Applic
         }
     }
 
+    /** Reads a chosen file, refusing anything larger than a backup can be. */
+    private fun readLimited(uri: Uri): ByteArray = ctx.contentResolver.openInputStream(uri)?.use { inp ->
+        val out = java.io.ByteArrayOutputStream(); val buf = ByteArray(64 * 1024); var total = 0L
+        while (true) {
+            val n = inp.read(buf); if (n < 0) break
+            total += n
+            if (total > BackupCrypto.MAX_FILE_BYTES) throw BackupCrypto.TooLarge("This file is larger than any MoneyLens backup should be.")
+            out.write(buf, 0, n)
+        }
+        out.toByteArray()
+    } ?: error("Could not open the file")
+
+    val safetyCopyCount = MutableStateFlow(0)
+    val lastSafetyCopyAt = MutableStateFlow<Long?>(null)
+    private fun refreshSafety() { val c = graph.backup.safetyCopies(); safetyCopyCount.value = c.size; lastSafetyCopyAt.value = c.firstOrNull()?.lastModified() }
+
+    /** Copies the newest automatic safety copy to a file the user chooses. */
+    fun exportSafetyCopy(uri: Uri) = viewModelScope.launch {
+        message.value = try {
+            withContext(Dispatchers.IO) {
+                val f = graph.backup.safetyCopies().firstOrNull() ?: error("none")
+                ctx.contentResolver.openOutputStream(uri, "w")?.use { it.write(f.readBytes()) } ?: error("Could not open the file")
+            }
+            "Safety copy saved. Open it with \"Restore from a backup\" and the passphrase of the backup you restored at the time."
+        } catch (e: Exception) { "Could not save the safety copy (${e.javaClass.simpleName})." }
+    }
+
     /** Decrypts and fully parses a backup for preview or verification. Never touches the database. */
     fun openBackup(uri: Uri, verifyOnly: Boolean) = viewModelScope.launch {
         val pass = pendingPass ?: return@launch
         busy.value = "Decrypting backup…"
         try {
             val p = withContext(Dispatchers.IO) {
-                val bytes = ctx.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("Could not open the file")
+                val bytes = readLimited(uri)
                 graph.backup.open(bytes, pass.copyOf())
             }
             if (verifyOnly) {
@@ -130,6 +158,8 @@ class SecurityViewModel @Inject constructor(val repo: FinanceRepository, @Applic
             message.value = e.message; clearPassphrase()
         } catch (e: BackupCrypto.UnsupportedVersion) {
             message.value = e.message; clearPassphrase()
+        } catch (e: BackupCrypto.TooLarge) {
+            message.value = e.message; clearPassphrase()
         } catch (e: Exception) {
             message.value = "Could not read this backup (${e.javaClass.simpleName})."; clearPassphrase()
         } finally {
@@ -142,13 +172,14 @@ class SecurityViewModel @Inject constructor(val repo: FinanceRepository, @Applic
         val p = parsed ?: return@launch
         busy.value = "Restoring…"
         message.value = try {
-            val n = withContext(Dispatchers.IO) { graph.backup.restore(p) }
-            "Restored $n transactions. Your previous data was replaced in one step."
+            val n = withContext(Dispatchers.IO) { graph.backup.restore(p, pendingPass?.copyOf()) }
+            "Restored $n transactions. Your previous data was replaced in one step. A safety copy of it was kept on this phone (encrypted with the same passphrase)."
         } catch (e: Exception) {
             "Restore failed and was rolled back: your previous data is unchanged. (${e.javaClass.simpleName})"
         } finally {
             busy.value = null
             clearPassphrase()
+            refreshSafety()
             inspect()
         }
     }
@@ -180,6 +211,11 @@ fun SecurityCentreScreen(back: () -> Unit, vm: SecurityViewModel = hiltViewModel
     }
     val openForVerify = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.openBackup(uri, verifyOnly = true) else vm.clearPassphrase()
+    }
+    val safetyCount by vm.safetyCopyCount.collectAsStateWithLifecycle()
+    val safetyAt by vm.lastSafetyCopyAt.collectAsStateWithLifecycle()
+    val saveSafety = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
+        if (uri != null) vm.exportSafetyCopy(uri)
     }
     val openForRestore = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.openBackup(uri, verifyOnly = false) else vm.clearPassphrase()
@@ -221,6 +257,11 @@ fun SecurityCentreScreen(back: () -> Unit, vm: SecurityViewModel = hiltViewModel
                 Button(enabled = busy == null, onClick = { auth.require("Create encrypted backup") { passDialog = "create" } }, modifier = Modifier.fillMaxWidth()) { Text("Create encrypted backup") }
                 OutlinedButton(enabled = busy == null, onClick = { passDialog = "verify" }, modifier = Modifier.fillMaxWidth()) { Text("Verify a backup file") }
                 OutlinedButton(enabled = busy == null, onClick = { auth.require("Restore from backup") { passDialog = "restore" } }, modifier = Modifier.fillMaxWidth()) { Text("Restore from a backup…") }
+                if (safetyCount > 0) {
+                    Text("Safety copy: before each restore MoneyLens keeps an encrypted copy of the data it replaced (newest ${com.moneylens.app.data.BackupManager.SAFETY_KEEP} kept${safetyAt?.let { ", latest " + fmtDayYear(it) } ?: ""}).",
+                        style = MaterialTheme.typography.bodySmall, color = fin.muted)
+                    TextButton(enabled = busy == null, onClick = { auth.require("Save safety copy") { saveSafety.launch("MoneyLens-safety-copy-${java.time.LocalDate.now()}.mlbackup") } }) { Text("Save latest safety copy…") }
+                }
             }
         }
 
@@ -274,7 +315,7 @@ fun SecurityCentreScreen(back: () -> Unit, vm: SecurityViewModel = hiltViewModel
                     Text("${p.transactions} transactions" + (if (p.firstDate != null && p.lastDate != null) " (${fmtDayYear(p.firstDate)} to ${fmtDayYear(p.lastDate)})" else ""))
                     Text("${p.accounts} accounts, ${p.sources} message records (${p.smsTexts} with text), ${p.rules} rules, ${p.overrides} learned merchants, ${p.categories} custom categories, ${p.auditEntries} history entries")
                     Spacer(Modifier.height(6.dp))
-                    Text("This REPLACES all MoneyLens data on this phone. It happens in one step: if anything goes wrong, nothing changes. Consider making a backup of the current data first.",
+                    Text("This REPLACES all MoneyLens data on this phone. It happens in one step: if anything goes wrong, nothing changes. An encrypted safety copy of the current data is kept first, using the passphrase you just entered.",
                         color = fin.warning, style = MaterialTheme.typography.bodySmall)
                 }
             },
@@ -297,6 +338,12 @@ private fun PassphraseDialog(confirm: Boolean, title: String, onDismiss: () -> U
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
                 if (confirm) OutlinedTextField(b, { b = it }, label = { Text("Repeat passphrase") }, singleLine = true, visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                if (confirm && a.isNotEmpty()) {
+                    val st = BackupCrypto.passphraseStrength(a.toCharArray())
+                    Text("Strength: ${st.label}" + if (st != BackupCrypto.Strength.STRONG) ". Longer is stronger: four or more unrelated words work well." else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (st == BackupCrypto.Strength.WEAK) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                }
                 err?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
         },

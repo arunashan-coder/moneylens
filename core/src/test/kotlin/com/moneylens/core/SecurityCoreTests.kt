@@ -132,6 +132,31 @@ class BackupCryptoTest {
     }
 }
 
+class BackupLimitsTest {
+    private val pass = "correct horse battery".toCharArray()
+
+    @Test fun decompressionBombIsRefused() {
+        val big = ByteArray(5 * 1024 * 1024) // compresses to a few KB
+        val file = BackupCrypto.encrypt(big, pass.copyOf(), "{}", iterations = 100_000)
+        assertTrue(file.size < 100_000)
+        try { BackupCrypto.decrypt(file, pass.copyOf(), maxPlainBytes = 1024 * 1024); fail("should refuse") } catch (e: BackupCrypto.TooLarge) { }
+        assertEquals(big.size, BackupCrypto.decrypt(file, pass.copyOf()).size)
+    }
+
+    @Test fun oversizedFileIsRefusedBeforeDecryption() {
+        val huge = ByteArray((BackupCrypto.MAX_FILE_BYTES + 1).toInt())
+        "MLBK".toByteArray().copyInto(huge)
+        try { BackupCrypto.decrypt(huge, pass.copyOf()); fail("should refuse") } catch (e: BackupCrypto.TooLarge) { }
+    }
+
+    @Test fun passphraseStrengthGuide() {
+        assertEquals(BackupCrypto.Strength.WEAK, BackupCrypto.passphraseStrength("short".toCharArray()))
+        assertEquals(BackupCrypto.Strength.WEAK, BackupCrypto.passphraseStrength("1234567890".toCharArray()))
+        assertEquals(BackupCrypto.Strength.FAIR, BackupCrypto.passphraseStrength("Monsoon2026x".toCharArray()))
+        assertEquals(BackupCrypto.Strength.STRONG, BackupCrypto.passphraseStrength("tea at thane station before nine".toCharArray()))
+    }
+}
+
 class ExportSafetyTest {
     @Test fun formulaTriggersAreNeutralised() {
         val evil = listOf("=HYPERLINK(\"http://x\",\"Click\")", "+91-cmd|' /C calc'!A0", "-2+3", "@SUM(A1:A9)", "\t=1+1", "\r=1", " =1+1", "＝1+1")

@@ -33,10 +33,34 @@ object BackupCrypto {
     const val DEFAULT_ITERATIONS = 600_000
     const val MIN_ITERATIONS = 100_000
     const val MIN_PASSPHRASE = 10
+    /** Largest backup file accepted (encrypted size). */
+    const val MAX_FILE_BYTES = 64L * 1024 * 1024
+    /** Largest decompressed content accepted: stops "zip bomb" files from exhausting memory. */
+    const val MAX_PLAIN_BYTES = 256L * 1024 * 1024
 
     class BadPassphraseOrTampered : Exception("The passphrase is wrong, or the backup file has been altered or damaged.")
     class NotABackup(msg: String) : Exception(msg)
     class UnsupportedVersion(v: Int) : Exception("This backup was made by a newer MoneyLens (format $v). Update the app first.")
+    class TooLarge(msg: String) : Exception(msg)
+
+    enum class Strength(val label: String) { WEAK("Weak"), FAIR("Fair"), STRONG("Strong") }
+
+    /** Rough strength guide shown while typing. Length (and several words) matters more than symbols. */
+    fun passphraseStrength(p: CharArray): Strength {
+        if (passphraseProblem(p) != null) return Strength.WEAK
+        var words = 0; var inWord = false
+        for (ch in p) { if (ch.isWhitespace()) inWord = false else if (!inWord) { words++; inWord = true } }
+        val classes = listOf(p.any { it.isLowerCase() }, p.any { it.isUpperCase() }, p.any { it.isDigit() }, p.any { !it.isLetterOrDigit() && !it.isWhitespace() }).count { it }
+        val allDigits = p.all { it.isDigit() }
+        return when {
+            allDigits -> if (p.size >= 16) Strength.FAIR else Strength.WEAK
+            p.size >= 20 && words >= 4 -> Strength.STRONG
+            p.size >= 16 && classes >= 3 -> Strength.STRONG
+            p.size >= 12 && classes >= 2 -> Strength.FAIR
+            words >= 3 -> Strength.FAIR
+            else -> Strength.WEAK
+        }
+    }
 
     data class Header(val formatVersion: Int, val iterations: Int, val meta: String)
 
@@ -84,7 +108,8 @@ object BackupCrypto {
         return Header(p.version, p.iterations, p.meta)
     }
 
-    fun decrypt(file: ByteArray, passphrase: CharArray): ByteArray {
+    fun decrypt(file: ByteArray, passphrase: CharArray, maxPlainBytes: Long = MAX_PLAIN_BYTES): ByteArray {
+        if (file.size > MAX_FILE_BYTES) throw TooLarge("This file is larger than any MoneyLens backup should be.")
         val p = parse(file)
         val key = deriveKey(passphrase, p.salt, p.iterations)
         try {
@@ -96,10 +121,33 @@ object BackupCrypto {
             } catch (e: AEADBadTagException) {
                 throw BadPassphraseOrTampered()
             }
-            return GZIPInputStream(ByteArrayInputStream(compressed)).use { it.readBytes() }
+            return gunzipLimited(compressed, maxPlainBytes)
         } finally {
             key.fill(0)
         }
+    }
+
+    /** Decompresses with a hard size limit; a damaged stream is reported as a damaged backup. */
+    private fun gunzipLimited(data: ByteArray, max: Long): ByteArray {
+        val out = ByteArrayOutputStream()
+        try {
+            GZIPInputStream(ByteArrayInputStream(data)).use { inp ->
+                val buf = ByteArray(64 * 1024)
+                var total = 0L
+                while (true) {
+                    val n = inp.read(buf)
+                    if (n < 0) break
+                    total += n
+                    if (total > max) throw TooLarge("The backup expands to more than ${max / (1024 * 1024)} MB, so it was not opened.")
+                    out.write(buf, 0, n)
+                }
+            }
+        } catch (e: java.util.zip.ZipException) {
+            throw NotABackup("The backup content is damaged.")
+        } catch (e: java.io.EOFException) {
+            throw NotABackup("The backup content is incomplete.")
+        }
+        return out.toByteArray()
     }
 
     private class Parsed(val version: Int, val iterations: Int, val salt: ByteArray, val nonce: ByteArray, val meta: String, val headerLen: Int)

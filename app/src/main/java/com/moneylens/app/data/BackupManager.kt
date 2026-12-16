@@ -13,12 +13,20 @@ import org.json.JSONObject
  * Restore replaces everything inside ONE database transaction: if anything fails (bad file, crash,
  * power loss) the database is left exactly as it was before.
  */
-class BackupManager(private val db: AppDatabase, private val prefs: Prefs) {
+class BackupManager(private val db: AppDatabase, private val prefs: Prefs, private val filesDir: java.io.File) {
 
     companion object {
         const val DB_VERSION = 1
         const val PAYLOAD_FORMAT = "moneylens-backup"
+        /** Automatic safety copies kept before destructive restores. */
+        const val SAFETY_KEEP = 3
+        private const val MARKER = "restore-pending.sealed"
+        /** Only these keys may appear in the readable (unencrypted) header. */
+        val HEADER_KEYS = setOf("app", "formatVersion", "dbVersion", "createdAt")
     }
+
+    private val safetyDir get() = java.io.File(filesDir, "safety-backups")
+    private val marker get() = java.io.File(filesDir, MARKER)
 
     data class Preview(
         val createdAt: String, val appVersion: String, val dbVersion: Int,
@@ -46,13 +54,16 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs) {
             put("screenshotProtection", s.screenshotProtection); put("lockTimeoutMs", s.lockTimeoutMs)
             put("notificationShowAmounts", s.notificationShowAmounts); put("widgetShowAmounts", s.widgetShowAmounts)
         })
-        root.put("accounts", JSONArray().apply { db.accounts().all().forEach { put(Codec.account(it)) } })
-        root.put("transactions", JSONArray().apply { db.transactions().all().forEach { put(Codec.txn(it)) } })
-        root.put("sources", JSONArray().apply { db.sources().all().forEach { put(Codec.source(it)) } })
-        root.put("overrides", JSONArray().apply { db.knowledge().overrides().forEach { put(Codec.override(it)) } })
-        root.put("rules", JSONArray().apply { db.knowledge().rules().forEach { put(Codec.rule(it)) } })
-        root.put("categories", JSONArray().apply { db.knowledge().categories().forEach { put(Codec.category(it)) } })
-        root.put("audit", JSONArray().apply { db.logs().allAudit().forEach { put(Codec.audit(it)) } })
+        // Read every table inside one transaction: SMS arriving meanwhile wait, so the backup is one consistent snapshot.
+        db.withTransaction {
+            root.put("accounts", JSONArray().apply { db.accounts().all().forEach { put(Codec.account(it)) } })
+            root.put("transactions", JSONArray().apply { db.transactions().all().forEach { put(Codec.txn(it)) } })
+            root.put("sources", JSONArray().apply { db.sources().all().forEach { put(Codec.source(it)) } })
+            root.put("overrides", JSONArray().apply { db.knowledge().overrides().forEach { put(Codec.override(it)) } })
+            root.put("rules", JSONArray().apply { db.knowledge().rules().forEach { put(Codec.rule(it)) } })
+            root.put("categories", JSONArray().apply { db.knowledge().categories().forEach { put(Codec.category(it)) } })
+            root.put("audit", JSONArray().apply { db.logs().allAudit().forEach { put(Codec.audit(it)) } })
+        }
         // Only non-sensitive facts go in the readable header.
         val meta = JSONObject().put("app", "MoneyLens").put("formatVersion", BackupCrypto.FORMAT_VERSION).put("dbVersion", DB_VERSION)
             .put("createdAt", java.time.LocalDate.now().toString()).toString()
@@ -60,6 +71,10 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs) {
     }
 
     // ------------------------------------------------------------------ read / verify
+
+    /** True when the readable header holds nothing beyond the permitted non-financial keys. */
+    fun headerIsMinimal(file: ByteArray): Boolean =
+        JSONObject(BackupCrypto.readHeader(file).meta).keys().asSequence().toSet().let { HEADER_KEYS.containsAll(it) }
 
     /** Decrypts, authenticates and fully parses the backup without touching the database. */
     fun open(file: ByteArray, passphrase: CharArray): Parsed {
@@ -94,9 +109,21 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs) {
 
     // ------------------------------------------------------------------ restore
 
-    /** Replaces all MoneyLens data with the backup's, atomically. Returns the number of transactions restored. */
-    suspend fun restore(parsed: Parsed): Int {
+    /**
+     * Replaces all MoneyLens data with the backup's. Returns the number of transactions restored.
+     * 1. A safety copy of the current data is written first (encrypted with [safetyPassphrase]).
+     * 2. The settings to apply are written to a sealed marker file.
+     * 3. The database is replaced in ONE transaction that also records the restore id.
+     * 4. Settings are applied and the marker removed. If the app dies between 3 and 4, the next
+     *    start finds the marker and the restore id in the database and finishes step 4; if the
+     *    database step never committed, the marker is discarded. No partial restore can remain.
+     */
+    suspend fun restore(parsed: Parsed, safetyPassphrase: CharArray? = null): Int {
         val r = parsed.root
+        if (safetyPassphrase != null && db.transactions().all().isNotEmpty()) writeSafetyCopy(safetyPassphrase)
+        val restoreId = java.util.UUID.randomUUID().toString()
+        val st = r.optJSONObject("settings") ?: JSONObject()
+        writeMarker(JSONObject().put("id", restoreId).put("settings", st))
         val accounts = arr(r, "accounts").map { Codec.account(it) }
         val txns = arr(r, "transactions").map { Codec.txn(it) }
         val sources = arr(r, "sources").map { Codec.source(it) }
@@ -104,7 +131,7 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs) {
         val rules = arr(r, "rules").map { Codec.rule(it) }
         val cats = arr(r, "categories").map { Codec.category(it) }
         val audit = arr(r, "audit").map { Codec.audit(it) }
-        db.withTransaction {
+        try { db.withTransaction {
             db.transactions().deleteAll(); db.sources().deleteAll(); db.accounts().deleteAll()
             db.knowledge().deleteAllOverrides(); db.knowledge().deleteAllRules(); db.knowledge().deleteAllCategories()
             db.logs().deleteAllAudit()
@@ -115,10 +142,19 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs) {
             db.knowledge().insertRules(rules)
             db.knowledge().insertCategories(cats)
             db.logs().insertAudit(audit + AuditEntity(transactionId = null, action = "RESTORED",
-                detail = "Restored ${txns.size} transactions from a backup made ${r.optString("createdAt")}", at = System.currentTimeMillis()))
+                detail = "Restored ${txns.size} transactions from a backup made ${r.optString("createdAt")} [restore-id:$restoreId]", at = System.currentTimeMillis()))
+        } } catch (e: Throwable) {
+            marker.delete() // the database transaction rolled back: nothing to finish later
+            throw e
         }
-        val st = r.optJSONObject("settings")
-        if (st != null) {
+        applySettings(st)
+        marker.delete()
+        DataEvents.bump()
+        return txns.size
+    }
+
+    private suspend fun applySettings(st: JSONObject) {
+        run {
             fun list(k: String) = st.optJSONArray(k)?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
             prefs.setOwnerNames(list("ownerNames")); prefs.setFamilyNames(list("familyNames"))
             prefs.setCountFamilyAsExpense(st.optBoolean("countFamilyAsExpense", false))
@@ -131,9 +167,47 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs) {
             prefs.setWidgetAmounts(st.optBoolean("widgetShowAmounts", false))
         }
         prefs.setOnboardingDone(true)
-        DataEvents.bump()
-        return txns.size
     }
+
+    /** Called at start-up: completes (or discards) a restore that was interrupted after the database step. */
+    suspend fun resumePendingRestore(): String? {
+        if (!marker.exists()) return null
+        val json = runCatching { JSONObject(com.moneylens.app.security.SecretBox.openOrPlain(marker.readText()) ?: "") }.getOrNull()
+        if (json == null) { marker.delete(); return "discarded-unreadable" }
+        val id = json.optString("id")
+        val committed = id.isNotEmpty() && db.logs().allAudit().any { it.detail.contains("[restore-id:$id]") }
+        return if (committed) {
+            applySettings(json.optJSONObject("settings") ?: JSONObject())
+            marker.delete(); DataEvents.bump(); "completed"
+        } else {
+            marker.delete(); "discarded-not-committed"
+        }
+    }
+
+    private fun writeMarker(json: JSONObject) {
+        filesDir.mkdirs()
+        val tmp = java.io.File(filesDir, "$MARKER.tmp")
+        tmp.writeText(com.moneylens.app.security.SecretBox.seal(json.toString()))
+        if (!tmp.renameTo(marker)) { marker.delete(); check(tmp.renameTo(marker)) { "could not write restore marker" } }
+    }
+
+    // ------------------------------------------------------------------ safety copies
+
+    /** Encrypted copy of the current data, kept in app-private storage; the newest [SAFETY_KEEP] are kept. */
+    suspend fun writeSafetyCopy(passphrase: CharArray): java.io.File {
+        safetyDir.mkdirs()
+        val bytes = create(passphrase)
+        val f = java.io.File(safetyDir, "safety-${System.currentTimeMillis()}.mlbackup")
+        val tmp = java.io.File(safetyDir, f.name + ".tmp")
+        tmp.writeBytes(bytes)
+        check(tmp.renameTo(f)) { "could not save safety copy" }
+        safetyCopies().drop(SAFETY_KEEP).forEach { it.delete() }
+        return f
+    }
+
+    /** Newest first. */
+    fun safetyCopies(): List<java.io.File> =
+        (safetyDir.listFiles { x -> x.name.endsWith(".mlbackup") } ?: emptyArray()).sortedByDescending { it.lastModified() }
 }
 
 /** Field-by-field JSON mapping (no reflection, so R8/obfuscation cannot break it). */
