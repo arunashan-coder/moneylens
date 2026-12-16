@@ -347,7 +347,7 @@ class AssistantViewModel @Inject constructor(val repo: FinanceRepository) : View
         if (q.topMerchants) {
             val top = rows.groupBy { it.displayName() }.map { (k, v) -> k to v.sumOf { it.amountMinor } }.sortedByDescending { it.second }.take(10)
             val text = if (top.isEmpty()) "No matching spending found for $label." else
-                "Top merchants by amount ($label):\n" + top.mapIndexed { i, (k, v) -> "${i + 1}. $k — ${Money.format(v)}" }.joinToString("\n")
+                "Top merchants by amount ($label):\n" + top.mapIndexed { i, (k, v) -> "${i + 1}. $k: ${Money.format(v)}" }.joinToString("\n")
             return Answer(question, text, q.interpretation, rows.sortedByDescending { it.amountMinor }.take(20), null)
         }
         val total = rows.sumOf { if (it.direction == "DEBIT") it.amountMinor else -it.amountMinor }.let { if (q.direction == Direction.CREDIT || rows.all { r -> r.direction == "CREDIT" }) -it else it }

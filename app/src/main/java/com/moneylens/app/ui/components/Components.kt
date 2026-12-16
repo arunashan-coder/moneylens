@@ -129,7 +129,7 @@ fun StatTile(label: String, minor: Long?, color: Color, modifier: Modifier = Mod
                 Text(label, style = MaterialTheme.typography.labelMedium, color = LocalFin.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             Spacer(Modifier.height(6.dp))
-            Text(if (minor == null) "—" else money(minor), style = MaterialTheme.typography.titleLarge.merge(NumberStyle), maxLines = 1)
+            Text(if (minor == null) "-" else money(minor), style = MaterialTheme.typography.titleLarge.merge(NumberStyle), maxLines = 1)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = LocalFin.current.muted, maxLines = 2)
         }
     }

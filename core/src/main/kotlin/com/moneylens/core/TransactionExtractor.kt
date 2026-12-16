@@ -55,7 +55,7 @@ object GenericIndianParser : SmsParser {
     override fun canHandle(sender: Institutions.SenderInfo, body: String) = true
 
     private const val AMT = """([0-9][0-9,]*(?:\.[0-9]{1,2})?)"""
-    private val currencyAmount = Regex("""(?i)(rs\.?|inr|₹|usd|eur|gbp|aed|sgd)\s*:?\s*$AMT""")
+    private val currencyAmount = Regex("""(?i)(?<![a-z])(rs\.?|inr|₹|usd|eur|gbp|aed|sgd)\s*:?\s*$AMT""")
     private val bareAmount = Regex("""(?i)\b(?:debited|credited|withdrawn|deposited)\s+(?:by|for|with|of)\s+$AMT""")
 
     private val debitWords = Regex("""(?i)\b(debited|spent|sent|paid|withdrawn|charged|purchase|deducted|transferred to|trf to|txn of|used for|payment of .{0,40} (made|done))\b""")
@@ -78,7 +78,7 @@ object GenericIndianParser : SmsParser {
         Regex("""(?i)\bupi/p2[amp]/\d+/([^/\n]{2,40})"""),
         Regex("""(?i)\btrf\s+to\s+(.{2,50}?)\s+(?:ref|on\b|upi|\.|$)"""),
         Regex("""(?i);\s*([A-Za-z][A-Za-z .&'\-]{1,50}?)\s+credited"""),
-        Regex("""(?i)\bat\s+([A-Za-z0-9][A-Za-z0-9 &'.\-*_/@]{1,50}?)\s*(?:\bon\b|\bvia\b|\busing\b|\bfor\b|\bref|\btxn|\bavl|\bbal|[.,;\n]|$)"""),
+        Regex("""(?i)\bat\s+([A-Za-z0-9][A-Za-z0-9 &'.\-*_/@]{1,50}?)\s*(?:\bon\b|\bvia\b|\busing\b|\bfor\b|\bfrom\b|\bref|\btxn|\bavl|\bbal|[.,;\n]|$)"""),
         Regex("""\b[Oo]n\s+([A-Z][A-Z0-9 &'\-*]{2,40}?)\.(?:\s|$)"""),
         Regex("""(?i)\bto\s+(?:vpa\s+|a/c\s+)?([A-Za-z0-9][A-Za-z0-9 &'.\-*_@]{1,50}?)\s*(?:\n|\bon\b|\bref|\bupi\b|\bvia\b|[.,;(]|$)"""),
         Regex("""(?i)\binfo\s*[:\-]\s*(.{2,60}?)\s*(?:\.\s|avl|bal|$)"""),
@@ -111,6 +111,7 @@ object GenericIndianParser : SmsParser {
             val context = lower.substring(maxOf(0, m.range.first - 12), m.range.first)
             val type = when {
                 kw.contains("card") -> cardType(context + kw)
+                context.contains("loan") -> AccountType.LOAN
                 else -> AccountType.SAVINGS_OR_CURRENT
             }
             return m.groupValues[2] to type

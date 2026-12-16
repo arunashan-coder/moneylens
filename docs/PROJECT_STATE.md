@@ -1,0 +1,46 @@
+# MoneyLens project state
+
+Persistent log so development can resume in any later session. Update this file at the end of every session.
+
+## Snapshot (16 Dec 2026, session 1)
+
+**Phase:** 1 (functional MVP), code complete, awaiting first CI compile and on-device acceptance.
+
+**Honest status of verification**
+- The build environment used in session 1 could not reach Google's Maven repository, so the Android app has **not yet been compiled**. Compilation and all automated tests run in GitHub Actions on first push. Expect a short round of compile fixes.
+- Core engine tests are written (synthetic corpus of 26 messages, reconciliation, ledger, classifier, query parser) but **have not yet been executed**. Results will appear in the Actions run (`test-reports` artifact).
+- Nothing has been tested on the physical Vivo Fold5. Use the acceptance checklist in `INSTALL_VIVO.md`.
+
+## Architecture decisions (ADR log)
+
+1. **Native Kotlin + Compose**, not cross-platform: SMS broadcast receivers and content-provider access are first-class only in native Android.
+2. **Pure-Kotlin `core` module** holds all financial logic so it is testable without a phone and reusable by a future desktop dashboard.
+3. **Deterministic first.** Parsing, arithmetic, reconciliation and ledger maths are rule-based. The "Ask" tab is an on-device query parser that produces a structured query; all totals are computed by app code. No LLM is needed for core function.
+4. **Money as Long minor units (paise).** No floating point anywhere in ledger arithmetic.
+5. **Idempotent ingestion.** Every SMS gets a SHA-256 fingerprint with a unique index; a second content hash catches the same alert delivered twice (receiver + inbox scan) within 15 minutes.
+6. **Never delete on suspicion.** Same-amount matches without matching reference numbers are flagged for review, not merged. Merges hide a record from totals but keep it and are reversible.
+7. **Real-time + reconciliation.** `SmsReceiver` handles live arrivals; `ReconcileWorker` re-reads the inbox on app open, after boot/upgrade, every 2 hours, and on "Sync now". This recovers alerts missed due to Doze or Vivo background limits.
+8. **No INTERNET permission** in this build (explicitly removed in the manifest). Optional external AI would be a separate build flavour (Phase 3).
+9. **SQLCipher** for the database; 32-byte random passphrase wrapped by an AES-GCM Keystore key; Android backup disabled.
+10. **Service-locator `AppGraph`** shared by Hilt (UI) and receivers/workers, avoiding HiltWorker configuration pitfalls.
+11. **Accounts keyed by (institution, masked digits, type)** so identical last-4 digits at different banks never merge.
+12. **Family transfers** are a separate event type ("payment to a person"), shown separately from spending by default; a setting counts them as household spending.
+13. **Ledger postings are derived, not stored** in Phase 1 (`Ledger.postings`, trial balance must be zero in tests). Persisted postings move to Phase 2 with statement reconciliation.
+
+## Completed in session 1
+- Core engine: institution registry (28 institutions incl. HDFC, ICICI, SBI, Axis, Kotak, IDFC FIRST, Yes, BoB, PNB, Federal, IndusInd, Bajaj Finserv, LIC, GPay, PhonePe, Paytm, BHIM, Amazon Pay, card issuers, brokers, RTAs), message-kind filter (OTP, promo, request, mandate, reminder, balance, failed), generic Indian parser, merchant normaliser and knowledge base (~45 merchants), explainable classifier with learned merchant overrides and user rules, multi-level reconciler, double-entry ledger and summaries, period maths (Indian FY, comparable elapsed period), natural-language query parser.
+- Android app: onboarding (incl. Android 15 restricted-settings guidance), historical import with progress/cancel/resume, real-time SMS receiver, boot/upgrade receiver, periodic reconciliation, encrypted DB, home dashboard, transactions (search, filters, split pane when unfolded), transaction detail (recategorise with scope, nature, rename, context, notes/tags, exclude, merge/unmerge, explanation, source SMS, history), review centre, accounts, insights, Ask tab, sync health, settings (privacy mode, app lock, screenshot block, SMS-text retention), CSV/JSON export, demo data (isolated, removable), manual entry, home-screen widget.
+- CI workflow that runs tests and builds signed/debug APKs.
+
+## Next steps (in order)
+1. Create private GitHub repo, push, fix any compile errors from CI.
+2. Install on the Fold5, run acceptance checklist, collect any unrecognised real SMS formats (anonymise before sharing).
+3. Tune parsers against real formats; add bank-specific parsers where the generic one struggles.
+4. Phase 2 items from `BACKLOG.md` (rules editor UI, budgets, subscriptions, statement import, encrypted backup and restore).
+
+## Known limitations
+- Same-amount items on the same day with different descriptions (e.g. "HDFC Ltd" and "HDFC Bank Ltd") are flagged, not resolved; you decide.
+- Foreign-currency transactions are recorded but excluded from rupee totals until conversion support lands.
+- Balances shown are "last reported in an SMS", never live.
+- Encrypted backup/restore is not yet implemented; CSV/JSON export is available. Uninstalling the app deletes its data.
+- Force-stopped apps receive no broadcasts until reopened (Android rule). Reconciliation catches up on next open.

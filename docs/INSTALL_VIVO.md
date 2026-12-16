@@ -1,0 +1,56 @@
+# Installing and validating MoneyLens on the vivo X Fold5
+
+The X Fold5 launched in India on Android 15 with Funtouch OS 15; later updates may have moved it to Android 16 / OriginOS. Menu names below are taken from vivo's published guidance and the dontkillmyapp.com vivo page and **may differ slightly on your software version**. Check yours under Settings → System update and tell me if a menu name does not match.
+
+## 1. Get the APK
+1. On GitHub, open the MoneyLens repository → **Actions** → newest green **Build MoneyLens APK** run.
+2. Under **Artifacts**, download `MoneyLens-apk-N`. It is a zip; open it on the phone (Files app) to get `MoneyLens-N.apk`.
+
+## 2. Install
+1. Tap the APK. If asked, allow your browser or Files app to "Install unknown apps" for this one install. You can switch that permission off again afterwards; you do not need to relax any global security setting.
+2. If Google Play Protect asks to scan the app, allow the scan. It may say the app is unrecognised because it is not from the Play Store. Choose to install anyway only if the file came from your own repository.
+
+## 3. Allow SMS access (Android 15 restricted settings)
+Android 15 greys out SMS permission for apps installed outside the Play Store until you allow it once.
+1. Open MoneyLens. On the SMS step tap **Allow SMS access**. If the dialog does not appear or SMS is greyed out:
+2. Tap **Open App info** (or Settings → Apps → MoneyLens).
+3. Tap the **⋮** menu at the top right → **Allow restricted settings** → confirm with fingerprint or PIN.
+4. Permissions → **SMS** → **Allow**.
+5. Return to MoneyLens and tap **I've done it, check again**.
+
+## 4. Keep background capture reliable (vivo)
+1. Settings → Apps → MoneyLens → **Battery** → choose **Unrestricted** (wording may be "Allow background activity").
+2. Settings → Battery → **High background power consumption** (or "Background power consumption management") → allow MoneyLens, if listed.
+3. If an **Auto-start** option exists for MoneyLens, turn it on.
+4. Open Recents, and lock the MoneyLens card (pull it down, or ⋮ → Lock) so clean-ups do not close it.
+
+## 5. First historical import
+On the "Read past messages" step choose a period (start with 6 months), tap **Start import**. Progress shows messages read and transactions found. You can leave the screen; it continues and resumes if interrupted. When done, a summary shows what was imported, linked, skipped and not understood.
+
+## 6. Acceptance checklist (please run and note results)
+| # | Test | How | Pass when |
+|---|---|---|---|
+| 1 | SMS permission | Settings → Sync health | Read and Receive both "OK" |
+| 2 | Historical import | Import 6 months | Count looks right; spot-check 10 transactions against your bank app |
+| 3 | Real-time capture, app open | Make a small UPI payment (e.g. ₹1 to yourself or a shop) | Appears within a few seconds; notification shown |
+| 4 | Screen off | Lock phone, wait 5 min, make a payment, wait 1 min, unlock | Transaction already present before you open the app (check "Last SMS detected") |
+| 5 | Removed from Recents | Swipe MoneyLens away, make a payment | Present on reopening; Sync health shows "via receiver" or recovered by reconciliation |
+| 6 | Overnight | Leave phone overnight; check morning alerts | All captured; any recovered ones appear in Sync health log |
+| 7 | Reboot | Restart phone, make a payment before opening the app | Captured, or recovered on first open |
+| 8 | Force stop | App info → Force stop, make a payment, then open app | Recovered on opening (Android blocks real-time while force-stopped) |
+| 9 | Duplicates | Check the HDFC home-loan EMI day | Same-amount pair is flagged in Review centre, not silently merged |
+| 10 | Card bill | Pay a credit card bill | Shown under "Card bills paid", not in spending |
+| 11 | Fold/unfold | Unfold on Transactions, select one, fold | No crash; state kept; split pane when unfolded |
+| 12 | Upgrade | Install the next build over this one | Data still there |
+
+## 7. Updating to a new version
+Install the newer APK over the existing app. **Do not uninstall first**: uninstalling deletes the encrypted data. Updates only install over each other when both are signed with the same release key (see README, repository secrets). Debug test builds cannot be upgraded by release builds.
+
+## Troubleshooting
+| Symptom | Fix |
+|---|---|
+| SMS option greyed out | Step 3 (Allow restricted settings) |
+| Transactions only appear after opening the app | Step 4; check Sync health for "Battery: unrestricted" and "Background activity allowed" |
+| A bank's messages are not recognised | Review centre → Not understood. Send me an anonymised copy (replace digits and names) so a parser can be added |
+| Totals look too high | Review centre → Duplicates; check transfers to own accounts and set your name in Settings → People |
+| "App not installed" when updating | The new APK is signed with a different key (e.g. debug vs release). Export data, then decide whether to reinstall |
