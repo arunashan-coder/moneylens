@@ -69,7 +69,10 @@ class Prefs(private val context: Context) {
         val pinVerifier = stringPreferencesKey("pin_verifier")
         val pinIter = androidx.datastore.preferences.core.intPreferencesKey("pin_iterations")
         val pinFailures = androidx.datastore.preferences.core.intPreferencesKey("pin_failures")
-        val pinLockedUntil = longPreferencesKey("pin_locked_until")
+        val pinLockedUntil = longPreferencesKey("pin_locked_until") // v8-v10 wall-clock lockout; read only for migration
+        val pinLockStart = longPreferencesKey("pin_lock_start_elapsed")
+        val pinLockBoot = androidx.datastore.preferences.core.intPreferencesKey("pin_lock_boot")
+        val pinLockDuration = longPreferencesKey("pin_lock_duration")
         val notifAmounts = booleanPreferencesKey("notification_amounts")
         val widgetAmounts = booleanPreferencesKey("widget_amounts")
         val lastBackup = longPreferencesKey("last_backup_at")
@@ -127,15 +130,28 @@ class Prefs(private val context: Context) {
     suspend fun setLastBackup(at: Long) = context.store.edit { it[K.lastBackup] = at; it[K.lastVerified] = at }
     suspend fun setLastVerified(at: Long) = context.store.edit { it[K.lastVerified] = at }
 
-    data class PinRecord(val salt: String?, val verifier: String?, val iterations: Int, val failures: Int, val lockedUntil: Long)
+    /**
+     * PIN lockout is measured on the monotonic clock (elapsedRealtime) plus the boot count, never the
+     * wall clock, so changing the phone's date or time cannot shorten a lockout.
+     */
+    data class PinRecord(
+        val salt: String?, val verifier: String?, val iterations: Int, val failures: Int,
+        val legacyLockedUntil: Long, val lockStartElapsed: Long, val lockBoot: Int, val lockDurationMs: Long,
+    )
     suspend fun pinRecord(): PinRecord = context.store.data.first().let { p ->
-        PinRecord(p[K.pinSalt], p[K.pinVerifier], p[K.pinIter] ?: 0, p[K.pinFailures] ?: 0, p[K.pinLockedUntil] ?: 0L)
+        PinRecord(p[K.pinSalt], p[K.pinVerifier], p[K.pinIter] ?: 0, p[K.pinFailures] ?: 0,
+            p[K.pinLockedUntil] ?: 0L, p[K.pinLockStart] ?: 0L, p[K.pinLockBoot] ?: -1, p[K.pinLockDuration] ?: 0L)
     }
     suspend fun setPin(salt: String, verifier: String, iterations: Int) = context.store.edit {
-        it[K.pinSalt] = salt; it[K.pinVerifier] = verifier; it[K.pinIter] = iterations; it[K.pinFailures] = 0; it[K.pinLockedUntil] = 0L
+        it[K.pinSalt] = salt; it[K.pinVerifier] = verifier; it[K.pinIter] = iterations; it[K.pinFailures] = 0; it.remove(K.pinLockedUntil)
+        it.remove(K.pinLockStart); it.remove(K.pinLockBoot); it.remove(K.pinLockDuration)
     }
-    suspend fun clearPin() = context.store.edit { it.remove(K.pinSalt); it.remove(K.pinVerifier); it.remove(K.pinIter); it.remove(K.pinFailures); it.remove(K.pinLockedUntil) }
-    suspend fun setPinFailures(failures: Int, lockedUntil: Long) = context.store.edit { it[K.pinFailures] = failures; it[K.pinLockedUntil] = lockedUntil }
+    suspend fun clearPin() = context.store.edit { it.remove(K.pinSalt); it.remove(K.pinVerifier); it.remove(K.pinIter); it.remove(K.pinFailures); it.remove(K.pinLockedUntil)
+        it.remove(K.pinLockStart); it.remove(K.pinLockBoot); it.remove(K.pinLockDuration) }
+    suspend fun setPinFailures(failures: Int, lockStartElapsed: Long, lockBoot: Int, lockDurationMs: Long) = context.store.edit {
+        it[K.pinFailures] = failures; it.remove(K.pinLockedUntil)
+        it[K.pinLockStart] = lockStartElapsed; it[K.pinLockBoot] = lockBoot; it[K.pinLockDuration] = lockDurationMs
+    }
     suspend fun setCountFamilyAsExpense(v: Boolean) = context.store.edit { it[K.familyExpense] = v }
     suspend fun setKeepSmsText(v: Boolean) = context.store.edit { it[K.keepText] = v }
     suspend fun setNotify(v: Boolean) = context.store.edit { it[K.notify] = v }

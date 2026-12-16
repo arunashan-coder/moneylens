@@ -67,6 +67,31 @@ object LockPolicy {
         return (BASE_DELAY_MS shl steps).coerceAtMost(MAX_DELAY_MS)
     }
 
+    /**
+     * Time left on a PIN lockout, using only the monotonic clock and the boot count.
+     * - Same boot: duration minus monotonic time elapsed since the lockout started.
+     * - A reboot (different boot count, or the monotonic clock went backwards): the full duration
+     *   again, re-based at the first check after the reboot. Conservative by design.
+     * The wall clock is never consulted, so changing the date or time cannot shorten a lockout.
+     */
+    fun pinLockRemainingMs(startElapsed: Long, startBoot: Int, durationMs: Long, nowElapsed: Long, nowBoot: Int): Long {
+        if (durationMs <= 0) return 0
+        if (startBoot != nowBoot) return durationMs
+        val passed = nowElapsed - startElapsed
+        if (passed < 0) return durationMs
+        return (durationMs - passed).coerceAtLeast(0)
+    }
+
+    /** True when a stored lockout must be re-based to "now" (it was started in an earlier boot). */
+    fun pinLockNeedsRebase(startElapsed: Long, startBoot: Int, durationMs: Long, nowElapsed: Long, nowBoot: Int): Boolean =
+        durationMs > 0 && (startBoot != nowBoot || nowElapsed < startElapsed)
+
+    /**
+     * Whether the app PIN may be removed. Removing it must never leave the app with no way to unlock
+     * (which would lock the user out), so it is allowed only while the phone has its own screen lock.
+     */
+    fun canRemovePin(deviceSecure: Boolean): Boolean = deviceSecure
+
     /** PIN rules: 6 to 12 digits, not all the same digit, not a straight sequence. */
     fun pinProblem(pin: String): String? {
         if (pin.length !in 6..12 || !pin.all { it.isDigit() }) return "Use 6 to 12 digits"

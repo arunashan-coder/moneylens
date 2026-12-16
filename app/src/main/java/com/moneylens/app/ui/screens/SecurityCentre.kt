@@ -163,6 +163,7 @@ class SecurityViewModel @Inject constructor(val repo: FinanceRepository, @Applic
 
 @Composable
 fun SecurityCentreScreen(back: () -> Unit, vm: SecurityViewModel = hiltViewModel()) {
+    val context = androidx.compose.ui.platform.LocalContext.current
     val report by vm.report.collectAsStateWithLifecycle()
     val s by vm.settings.collectAsStateWithLifecycle()
     val busy by vm.busy.collectAsStateWithLifecycle()
@@ -235,7 +236,12 @@ fun SecurityCentreScreen(back: () -> Unit, vm: SecurityViewModel = hiltViewModel
                 OutlinedButton(onClick = { auth.require(if (s.pinConfigured) "Change app PIN" else "Create app PIN") { creatingPin = true } }) {
                     Text(if (s.pinConfigured) "Change app PIN" else "Create app PIN")
                 }
-                if (s.pinConfigured) TextButton(onClick = { auth.require("Remove app PIN") { vm.removePin() } }) { Text("Remove app PIN") }
+                if (s.pinConfigured) {
+                    // Never allow removing the only way to unlock the app.
+                    val canRemove = LockPolicy.canRemovePin(context.getSystemService(android.app.KeyguardManager::class.java)?.isDeviceSecure == true)
+                    TextButton(enabled = canRemove, onClick = { auth.require("Remove app PIN") { vm.removePin() } }) { Text("Remove app PIN") }
+                    if (!canRemove) Text("The app PIN is your only unlock method because this phone has no screen lock, so it can't be removed.", style = MaterialTheme.typography.bodySmall)
+                }
                 ToggleRow("Show amounts in notifications", s.notificationShowAmounts) { v ->
                     if (v) auth.require("Show amounts in notifications") { vm.notificationAmounts(true) } else vm.notificationAmounts(false)
                 }
@@ -275,7 +281,6 @@ fun SecurityCentreScreen(back: () -> Unit, vm: SecurityViewModel = hiltViewModel
             confirmButton = { TextButton(onClick = { auth.require("Replace data with backup") { vm.restore() } }) { Text("Restore") } },
             dismissButton = { TextButton(onClick = { vm.clearPassphrase() }) { Text("Cancel") } })
     }
-    val context = androidx.compose.ui.platform.LocalContext.current
     if (creatingPin) PinCreateDialog(AppGraph.get(context).prefs) { creatingPin = false; vm.inspect() }
 }
 

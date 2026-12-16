@@ -2,6 +2,7 @@ package com.moneylens.app.security
 
 import android.app.KeyguardManager
 import android.os.Build
+import android.os.SystemClock
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyPermanentlyInvalidatedException
 import android.security.keystore.KeyProperties
@@ -79,26 +80,45 @@ class AuthController(private val activity: FragmentActivity, private val prefs: 
 
     fun dismissPin() { pinRequest?.onResult?.invoke(AuthResult.Cancelled) }
 
-    /** Verifies an entered PIN with persistent, escalating rate limiting. */
+    /** Verifies an entered PIN with persistent, escalating rate limiting on a clock the user cannot change. */
     suspend fun checkPin(pin: CharArray): AuthResult {
-        val rec = prefs.pinRecord()
-        val salt = rec.salt; val verifier = rec.verifier
-        if (salt == null || verifier == null) return AuthResult.Unavailable
-        val now = System.currentTimeMillis()
-        if (rec.lockedUntil > now) return AuthResult.LockedOut
-        val ok = withContext(Dispatchers.Default) { runCatching { PinVault.matches(pin, salt, verifier, rec.iterations) }.getOrDefault(false) }
-        pin.fill('\u0000')
-        return if (ok) {
-            prefs.setPinFailures(0, 0L)
-            AuthResult.Success(LockPolicy.Method.APP_PIN)
-        } else {
-            val f = rec.failures + 1
-            prefs.setPinFailures(f, if (LockPolicy.pinLockoutMs(f) > 0) now + LockPolicy.pinLockoutMs(f) else 0L)
-            if (LockPolicy.pinLockoutMs(f) > 0) AuthResult.LockedOut else AuthResult.Failed
+        try {
+            val rec = prefs.pinRecord()
+            val salt = rec.salt; val verifier = rec.verifier
+            if (salt == null || verifier == null) return AuthResult.Unavailable
+            if (lockRemainingMs(rec) > 0) return AuthResult.LockedOut
+            val ok = withContext(Dispatchers.Default) { runCatching { PinVault.matches(pin, salt, verifier, rec.iterations) }.getOrDefault(false) }
+            return if (ok) {
+                prefs.setPinFailures(0, 0L, -1, 0L)
+                AuthResult.Success(LockPolicy.Method.APP_PIN)
+            } else {
+                val f = rec.failures + 1
+                val d = LockPolicy.pinLockoutMs(f)
+                prefs.setPinFailures(f, SystemClock.elapsedRealtime(), Boot.count(activity), d)
+                if (d > 0) AuthResult.LockedOut else AuthResult.Failed
+            }
+        } finally {
+            pin.fill('\u0000')
         }
     }
 
-    suspend fun pinWaitSeconds(): Long = ((prefs.pinRecord().lockedUntil - System.currentTimeMillis()) / 1000).coerceAtLeast(0)
+    /** Remaining lockout; re-bases a lockout carried over from before a reboot (or from the old wall-clock format). */
+    private suspend fun lockRemainingMs(rec: Prefs.PinRecord): Long {
+        val now = SystemClock.elapsedRealtime(); val boot = Boot.count(activity)
+        if (rec.lockDurationMs <= 0 && rec.legacyLockedUntil > 0) {
+            // Lockout written by v8-v10 (wall clock). Convert conservatively to a full monotonic lockout.
+            val d = LockPolicy.pinLockoutMs(rec.failures).coerceAtLeast(LockPolicy.pinLockoutMs(LockPolicy.FREE_PIN_ATTEMPTS))
+            prefs.setPinFailures(rec.failures, now, boot, d)
+            return d
+        }
+        if (LockPolicy.pinLockNeedsRebase(rec.lockStartElapsed, rec.lockBoot, rec.lockDurationMs, now, boot)) {
+            prefs.setPinFailures(rec.failures, now, boot, rec.lockDurationMs)
+            return rec.lockDurationMs
+        }
+        return LockPolicy.pinLockRemainingMs(rec.lockStartElapsed, rec.lockBoot, rec.lockDurationMs, now, boot)
+    }
+
+    suspend fun pinWaitSeconds(): Long = (lockRemainingMs(prefs.pinRecord()) + 999) / 1000
 
     // ---------------------------------------------------------------- system prompt
 
@@ -208,4 +228,10 @@ class AuthController(private val activity: FragmentActivity, private val prefs: 
         AuthResult.KeyInvalidated -> "Your fingerprint/face settings changed. Confirm with your screen lock or app PIN."
         is AuthResult.Error -> "Authentication error (${r.code}). MoneyLens stays locked."
     }
+}
+
+/** Boot counter (Settings.Global.BOOT_COUNT, Android 7+); -1 if the phone does not report it. */
+object Boot {
+    fun count(context: android.content.Context): Int =
+        runCatching { android.provider.Settings.Global.getInt(context.contentResolver, android.provider.Settings.Global.BOOT_COUNT, -1) }.getOrDefault(-1)
 }

@@ -40,6 +40,28 @@ class LockPolicyTest {
         assertFalse(LockPolicy.mustRelock(null, 60_000, false))
     }
 
+    @Test fun pinLockoutIgnoresWallClockChanges() {
+        val d = 60_000L
+        // Same boot: only monotonic time counts. 10 s passed -> 50 s left, whatever the date says.
+        assertEquals(50_000L, LockPolicy.pinLockRemainingMs(1_000, 7, d, 11_000, 7))
+        assertEquals(0L, LockPolicy.pinLockRemainingMs(1_000, 7, d, 61_000, 7))
+        // Monotonic clock went backwards (reboot without boot count): full duration again.
+        assertEquals(d, LockPolicy.pinLockRemainingMs(50_000, -1, d, 2_000, -1))
+        assertTrue(LockPolicy.pinLockNeedsRebase(50_000, -1, d, 2_000, -1))
+        // Different boot: full duration again, re-based.
+        assertEquals(d, LockPolicy.pinLockRemainingMs(1_000, 7, d, 999_999, 8))
+        assertTrue(LockPolicy.pinLockNeedsRebase(1_000, 7, d, 999_999, 8))
+        assertFalse(LockPolicy.pinLockNeedsRebase(1_000, 7, d, 2_000, 7))
+        // No lockout recorded.
+        assertEquals(0L, LockPolicy.pinLockRemainingMs(0, -1, 0, 5, -1))
+        // The API has no wall-clock parameter at all: there is nothing a date change can influence.
+    }
+
+    @Test fun lastUnlockMethodCannotBeRemoved() {
+        assertFalse(LockPolicy.canRemovePin(deviceSecure = false))
+        assertTrue(LockPolicy.canRemovePin(deviceSecure = true))
+    }
+
     @Test fun pinRateLimitingEscalates() {
         assertEquals(0L, LockPolicy.pinLockoutMs(4))
         assertEquals(30_000L, LockPolicy.pinLockoutMs(5))
