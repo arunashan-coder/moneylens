@@ -7,9 +7,9 @@ package com.moneylens.core
 object MessageClassifier {
 
     private val otp = Regex("""(?i)\b(otp|one[\s-]?time[\s-]?password|verification code|auth(?:entication)? code|secure code|cvv)\b|\bis your .{0,25}code\b""")
-    private val amountPresent = Regex("""(?i)(rs\.?|inr|₹|usd|eur|gbp|aed)\s*\d|\b(debited|credited) by\s*\d""")
+    private val amountPresent = Regex("""(?i)(rs\.?|inr|₹|usd|eur|gbp|aed)\s*:?\s*\d|\b(debited|credited) by\s*\d""")
     private val completedVerb = Regex(
-        """(?i)\b(debited|credited|spent|sent|paid|withdrawn|deposited|transferred|charged|refunded|reversed|received|purchase|txn|transaction of)\b"""
+        """(?i)\b(debited|credited|spent|sent|paid|withdrawn|deposited|transferred|charged|refunded|reversed|received|purchase|txn|transaction of|disbursed|has a debit|has a credit)\b|\b(dr|cr)\.\s+(from|to)\b"""
     )
     private val futureDebit = Regex("""(?i)\b(will be|shall be|to be|would be|is scheduled to be|scheduled for)\s+(debited|charged|deducted|auto[- ]?debited|processed)\b""")
     private val pastConfirm = Regex("""(?i)\b(has been|have been|is|was|were)\s+(debited|credited|charged|deducted|reversed|refunded)\b""")
@@ -29,7 +29,7 @@ object MessageClassifier {
         if (request.containsMatchIn(text)) return MessageKind.REQUEST
         val hasFuture = futureDebit.containsMatchIn(text)
         val hasPastConfirm = pastConfirm.containsMatchIn(text)
-        if (failed.containsMatchIn(text) && !Regex("""(?i)\b(has been|have been|is|was|were)\s+(reversed|refunded|credited back)\b|\brefund (of .{0,30})?(has been )?credited\b|\bcredited back\b""").containsMatchIn(text)) {
+        if (failed.containsMatchIn(text) && !Regex("""(?i)\b(has been|have been|is|was|were)\s+(reversed|refunded|credited back)\b|\brefund (of .{0,30})?(has been )?credited\b|\bcredited back\b|\bcredited\b.{0,80}\b(reversal|refund)\b""").containsMatchIn(text)) {
             return MessageKind.FAILED
         }
         if (mandate.containsMatchIn(text) && !hasPastConfirm) return MessageKind.MANDATE

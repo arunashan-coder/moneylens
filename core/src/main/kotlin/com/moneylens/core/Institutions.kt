@@ -17,7 +17,7 @@ object Institutions {
     val all: List<Institution> = listOf(
         Institution("HDFC Bank", listOf("HDFCBK", "HDFCBN", "HDFCCC"), listOf("hdfc bank"), Institution.Kind.BANK),
         Institution("ICICI Bank", listOf("ICICIB", "ICICIT", "ICICIO"), listOf("icici bank", "icici"), Institution.Kind.BANK),
-        Institution("State Bank of India", listOf("SBIINB", "SBIUPI", "SBIPSG", "SBICRD", "SBMSMS", "ATMSBI", "CBSSBI", "SBYONO"), listOf("sbi", "state bank"), Institution.Kind.BANK),
+        Institution("State Bank of India", listOf("SBIINB", "SBIUPI", "SBIPSG", "SBMSMS", "ATMSBI", "CBSSBI", "SBYONO"), listOf("sbi", "state bank"), Institution.Kind.BANK),
         Institution("Axis Bank", listOf("AXISBK", "AXISCR", "AXISMR"), listOf("axis bank"), Institution.Kind.BANK),
         Institution("Kotak Mahindra Bank", listOf("KOTAKB", "KOTKBK", "KMBANK"), listOf("kotak"), Institution.Kind.BANK),
         Institution("IDFC FIRST Bank", listOf("IDFCFB", "IDFCBK"), listOf("idfc first", "idfc"), Institution.Kind.BANK),
@@ -38,6 +38,7 @@ object Institutions {
         Institution("Amazon Pay", listOf("AMAZON", "AMZPAY"), listOf("amazon pay"), Institution.Kind.WALLET),
         Institution("American Express", listOf("AMEXIN"), listOf("american express", "amex"), Institution.Kind.CARD_ISSUER),
         Institution("SBI Card", listOf("SBICRD", "SBICARD"), listOf("sbi card"), Institution.Kind.CARD_ISSUER),
+        Institution("BOBCARD", listOf("BOBCRD", "BOBCARD"), listOf("bobcard"), Institution.Kind.CARD_ISSUER),
         Institution("OneCard", listOf("ONECRD"), listOf("onecard"), Institution.Kind.CARD_ISSUER),
         Institution("Zerodha", listOf("ZERODH"), listOf("zerodha"), Institution.Kind.BROKER),
         Institution("Groww", listOf("GROWWI"), listOf("groww"), Institution.Kind.BROKER),

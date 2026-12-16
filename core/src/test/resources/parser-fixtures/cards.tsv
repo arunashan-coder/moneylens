@@ -7,5 +7,5 @@ onecard-spend	OneCard	CARD	VM-ONECRD	TRANSACTION	129900	DEBIT	3321	CARD	EXPENSE	
 hdfc-cc-payment-recd	HDFC Bank	CARD	VM-HDFCBK	TRANSACTION	4500000	CREDIT	7712	-	CARD_SETTLEMENT	-	Payment of Rs 45,000.00 has been received on your HDFC Bank Credit Card ending 7712 on 18-11-26. Thank you
 icici-cc-payment-recd	ICICI Bank	CARD	VK-ICICIB	TRANSACTION	1500000	CREDIT	9031	-	CARD_SETTLEMENT	-	Dear Customer, Payment of INR 15,000.00 has been received towards your ICICI Bank Credit Card XX9031 on 22-Nov-26. Thank you.
 axis-cc-payment-recd	Axis Bank	CARD	AD-AXISBK	TRANSACTION	900000	CREDIT	4410	-	CARD_SETTLEMENT	-	Payment of INR 9000.00 received for Axis Bank Credit Card XX4410 on 22-11-26. Available limit INR 97,150.00
-bobcard-spend	BOBCARD (not in registry)	CARD	VM-BOBCRD	TRANSACTION	54000	DEBIT	6512	CARD	-	-	Rs.540.00 spent on BOBCARD ending 6512 at UBER INDIA on 23-11-2026. Avl Lmt Rs.59,460.00. Not you? Call 18001031006
+bobcard-spend	BOBCARD	CARD	VM-BOBCRD	TRANSACTION	54000	DEBIT	6512	CARD	-	-	Rs.540.00 spent on BOBCARD ending 6512 at UBER INDIA on 23-11-2026. Avl Lmt Rs.59,460.00. Not you? Call 18001031006
 card-intl-usd	HDFC Bank	CARD	AD-HDFCBK	TRANSACTION	-	DEBIT	7712	CARD	-	-	Spent USD 20.00 On HDFC Bank Card 7712 At OPENAI LLC On 2026-11-23:08:10:11 Not You? To Block+Reissue Call 18002586161

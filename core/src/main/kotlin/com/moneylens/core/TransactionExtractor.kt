@@ -62,11 +62,12 @@ object GenericIndianParser : SmsParser {
     private val currencyAmount = Regex("""(?i)(?<![a-z])(rs\.?|inr|₹|usd|eur|gbp|aed|sgd)\s*:?\s*$AMT""")
     private val bareAmount = Regex("""(?i)\b(?:debited|credited|withdrawn|deposited)\s+(?:by|for|with|of)\s+$AMT""")
 
-    private val debitWords = Regex("""(?i)\b(debited|spent|sent|paid|withdrawn|charged|purchase|deducted|transferred to|trf to|txn of|used for|payment of .{0,40} (made|done))\b""")
-    private val creditWords = Regex("""(?i)\b(credited|received|deposited|refund(ed)?|reversed|reversal|cashback)\b""")
+    private val debitWords = Regex("""(?i)\b(debited|spent|sent|paid|withdrawn|charged|purchase|deducted|transferred to|trf to|txn of|used for|a debit (by|of)|payment of .{0,40} (made|done))\b|\bdr\.?\s+from\b""")
+    private val creditWords = Regex("""(?i)\b(credited|received|deposited|refund(ed)?|reversed|reversal|cashback|disbursed)\b""")
 
     private val maskKeyword = Regex("""(?i)\b(a/c|acct|account|a/c no|ac|card|credit card|debit card)(?:\s*no\.?)?(?:\s*ending(?:\s*(?:with|in))?)?\s*[:\-]?\s*(?:xx+|x+|\*+|\.{2,})?\s*(\d{3,6})\b""")
-    private val maskBare = Regex("""(?i)\b(?:xx+|x{1,2}|\*{1,6})(\d{3,6})\b""")
+    private val maskBare = Regex("""(?i)\b\d{0,4}(?:xx+|x{1,2}|\*{1,6}|nn+)(\d{3,6})\b""")
+    private val maskEnding = Regex("""(?i)\bending\s*(?:with|in)?\s*[:\-]?\s*(\d{4})\b""")
 
     private val upi = Regex("""(?i)\b([a-z0-9][a-z0-9.\-_]{1,63}@[a-z]{2,20})\b""")
     private val refPatterns = listOf(
@@ -125,6 +126,10 @@ object GenericIndianParser : SmsParser {
             val type = if (before.contains("card")) cardType(before) else if (Regex("""loan""").containsMatchIn(before)) AccountType.LOAN else AccountType.SAVINGS_OR_CURRENT
             return m.groupValues[1] to type
         }
+        maskEnding.find(body)?.let { m ->
+            val type = if (lower.contains("card")) cardType(lower) else AccountType.SAVINGS_OR_CURRENT
+            return m.groupValues[1] to type
+        }
         val type = when {
             Regex("""\bwallet\b""").containsMatchIn(lower) -> AccountType.WALLET
             Regex("""\bcard\b""").containsMatchIn(lower) -> cardType(lower)
@@ -163,6 +168,8 @@ object GenericIndianParser : SmsParser {
     private fun direction(body: String): Direction? {
         val lower = body.lowercase()
         if (Regex("""payment\s+(of\s+.{0,40}\s+)?(has been\s+)?received\s+(on|towards|for)\s+(your\s+)?.{0,30}credit\s*card""").containsMatchIn(lower)) return Direction.CREDIT
+        // An insurer or lender confirming it received YOUR payment ("received with thanks … towards premium") is money out.
+        if (Regex("""received with thanks|received\s+.{0,40}\btowards\s+(your\s+)?(premium|policy|loan|emi)""").containsMatchIn(lower)) return Direction.DEBIT
         if (Regex("""credited\s+to\s+(your\s+)?(a/c|acct|account|card|.{0,20}bank)""").containsMatchIn(lower) &&
             !Regex("""debited\s+(from|by|for|with)""").containsMatchIn(lower.substringBefore("credited"))) return Direction.CREDIT
         val d = debitWords.find(body)?.range?.first
@@ -183,7 +190,7 @@ object GenericIndianParser : SmsParser {
         Regex("""\brtgs\b""").containsMatchIn(lower) -> PaymentMethod.RTGS
         Regex("""\b(ach|nach|ecs|e-?mandate|autopay|auto[- ]?debit|si\b|standing instruction)""").containsMatchIn(lower) -> PaymentMethod.AUTO_DEBIT
         Regex("""\b(chq|cheque|clg)\b""").containsMatchIn(lower) -> PaymentMethod.CHEQUE
-        Regex("""\bcard\b|\bpos\b""").containsMatchIn(lower) -> PaymentMethod.CARD
+        Regex("""\bcard\b|\bpos\b|card\s+(ending|no\.?|xx)""").containsMatchIn(lower) -> PaymentMethod.CARD
         Regex("""\b(netbanking|net banking|ib\b|billdesk|bill desk)""").containsMatchIn(lower) -> PaymentMethod.NET_BANKING
         Regex("""\bcash deposit|deposited in cash|cash dep""").containsMatchIn(lower) -> PaymentMethod.CASH
         else -> PaymentMethod.OTHER
@@ -214,7 +221,7 @@ object GenericIndianParser : SmsParser {
         if (has("""\b(usd|eur|gbp|aed|sgd)\b|international|intl|forex|cross border""")) h += Hint.INTERNATIONAL
         if (has("""\b(ach|nach|ecs|auto[- ]?debit|si\b|standing instruction|autopay|e-?mandate)""")) h += Hint.AUTO_DEBIT
         if (direction == Direction.CREDIT && has("""cash deposit|deposited in cash|cash dep|by cash""")) h += Hint.CASH_DEPOSIT
-        if (direction == Direction.CREDIT && has("""\b(loan disbursed|disbursement|disbursal|loan amount credited)""")) h += Hint.LOAN_DISBURSAL
+        if (direction == Direction.CREDIT && has("""\b(loan disbursed|disbursement|disbursal|loan amount credited|loan\b.{0,60}\bhas been disbursed)""")) h += Hint.LOAN_DISBURSAL
         if (has("""\b(self transfer|own account|to self|between your accounts|self\b)""")) h += Hint.SELF_TRANSFER_WORDING
         return h
     }

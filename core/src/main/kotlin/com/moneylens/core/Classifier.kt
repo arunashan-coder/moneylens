@@ -28,6 +28,9 @@ class Classifier(
         val known = Merchants.recognise(listOfNotNull(raw, p.upiId).joinToString(" ").ifBlank { null })
         var merchantName: String? = raw?.let { Merchants.displayName(it) }
         var cpType = Merchants.counterpartyType(raw, p.upiId)
+        // A card payment always goes to a merchant (card networks do not pay individuals), so never call it a person.
+        val cardPayment = p.method == PaymentMethod.CARD || p.accountType in setOf(AccountType.CREDIT_CARD, AccountType.DEBIT_CARD, AccountType.CARD_UNKNOWN)
+        if (cardPayment && cpType == CounterpartyType.INDIVIDUAL) cpType = CounterpartyType.BUSINESS
         val debit = p.direction == Direction.DEBIT
         val h = p.hints
 
