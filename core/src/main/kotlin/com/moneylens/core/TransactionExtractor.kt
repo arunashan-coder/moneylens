@@ -254,7 +254,11 @@ object GenericIndianParser : SmsParser {
         if (counterparty != null) trace += "Counterparty text \"$counterparty\""
         val date = DateParsing.extract(flat, sms.receivedAt)
         trace += if (date.fromMessage) "Date taken from message" else "Date not in message; used SMS receipt time"
-        val h = hints(lower, dir)
+        var h = hints(lower, dir)
+        // A debit made ON a card is a purchase, never a payment of that card's bill.
+        if (dir == Direction.DEBIT && accType in setOf(AccountType.CREDIT_CARD, AccountType.CARD_UNKNOWN, AccountType.DEBIT_CARD)) {
+            h = h - Hint.CARD_BILL_PAYMENT
+        }
         val status = when {
             Regex("""\b(pending|on hold|blocked|authori[sz]ation hold)\b""").containsMatchIn(lower) -> TxnStatus.PENDING
             else -> TxnStatus.CONFIRMED

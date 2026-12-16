@@ -330,3 +330,18 @@ class SpamAndOwnershipTest {
         assertEquals(Reconciler.Level.CARD_SETTLEMENT_PAIR, Reconciler.decide(bankDebit.copy(id = 3), listOf(cardCredit)).level)
     }
 }
+
+class CardPurchaseIsNotBillPaymentTest {
+    @Test fun purchasesOnIssuerCardsStayExpenses() {
+        val msgs = listOf(
+            "Rs.2,499.00 spent on SBI Card ending 4455 at AMAZON on 15-12-26. Avl Lmt Rs 50,000",
+            "INR 899.00 spent on ICICI Bank Credit Card XX9876 at NETFLIX on 15-Dec-26. Avl Limit: INR 90,000",
+            "Txn of Rs 1,200.00 on Axis Bank Credit Card XX1111 at SHELL PETROL on 15-12-26",
+        )
+        for (m in msgs) {
+            val p = (ParserRegistry.process(RawSms("VM-SBICRD", m, Corpus.received)) as ParserRegistry.Outcome.Transaction).parsed
+            assertFalse(m, Hint.CARD_BILL_PAYMENT in p.hints)
+            assertEquals(m, EventType.EXPENSE, Classifier().classify(p).eventType)
+        }
+    }
+}
