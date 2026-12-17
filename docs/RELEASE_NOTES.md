@@ -1,5 +1,14 @@
 # Release notes
 
+## RupeeThread 0.11.x (first RupeeThread build): the rename
+
+MoneyLens is now **RupeeThread**. Every rupee has a story.
+- New name, logo, app icon (including themed and round icons), notification icon and launch animation.
+- New five-screen introduction for first-time users. Existing users go straight to their lock screen as before.
+- Ask is now **Ask RupeeThread**, and the grouped review is **Connect the Threads**.
+- Backups are now named RupeeThread_Backup_<date>.mlbackup. Backups made by MoneyLens restore normally and are labelled as such.
+- Nothing about your data changes: same records, accounts, rules, corrections, statements, lock settings and backups. The app updates in place.
+
 ## 0.1 (Phase 1 MVP), December 2026
 First functional build: SMS import and real-time capture, encrypted local ledger, reconciliation and duplicate handling, explainable classification, dashboard, transactions, review centre, accounts, insights, on-device Ask, sync health, CSV/JSON export, app lock and privacy controls, home-screen widget. Not yet device-verified.
 

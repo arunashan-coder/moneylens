@@ -1,0 +1,182 @@
+<!DOCTYPE html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RupeeThread™ · Every rupee has a story</title>
+<meta name="description" content="RupeeThread turns your bank alerts into a private, accurate record of your money, kept on your phone. Your Personal Financial Intelligence App.">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<!-- DRAFT. Not published. No analytics, trackers or third-party requests: fonts and images are self-hosted. -->
+<style>
+@font-face { font-family: "Plus Jakarta Sans"; src: url(fonts/plus_jakarta_sans_regular.ttf); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url(fonts/plus_jakarta_sans_medium.ttf); font-weight: 500; font-display: swap; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url(fonts/plus_jakarta_sans_bold.ttf); font-weight: 700; font-display: swap; }
+@font-face { font-family: "Plus Jakarta Sans"; src: url(fonts/plus_jakarta_sans_extrabold.ttf); font-weight: 800; font-display: swap; }
+:root {
+  --midnight: #0B1525; --midnight-2: #101C2E; --card: #162235; --card-2: #1C2B42; --border: #294052;
+  --mint: #4CE5BA; --emerald: #0D9488; --accent: #7FFFE2; --text: #F8FAFC; --text-2: #9EB8C9;
+  --lavender: #A89CFF; --expense: #FB7185; --income: #34D399; --warning: #FBBF24; --transfer: #60A5FA;
+  --radius: 20px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { animation: none !important; transition: none !important; } }
+body { margin: 0; font-family: "Plus Jakarta Sans", system-ui, sans-serif; background: var(--midnight); color: var(--text); line-height: 1.6; }
+a { color: var(--mint); }
+.wrap { max-width: 1120px; margin: 0 auto; padding: 0 24px; }
+header { position: sticky; top: 0; z-index: 5; background: rgba(11,21,37,.92); backdrop-filter: blur(8px); border-bottom: 1px solid var(--border); }
+nav { display: flex; align-items: center; justify-content: space-between; height: 64px; }
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; color: var(--text); }
+.brand img { width: 36px; height: 36px; }
+.word { font-weight: 800; letter-spacing: -.02em; font-size: 1.25rem; }
+.word .t { color: var(--mint); margin-left: -.045em; }
+nav ul { display: flex; gap: 22px; list-style: none; margin: 0; padding: 0; }
+nav ul a { color: var(--text-2); text-decoration: none; font-weight: 500; font-size: .95rem; }
+nav ul a:hover, nav ul a:focus-visible { color: var(--text); }
+.btn { display: inline-block; padding: 12px 22px; border-radius: 999px; font-weight: 700; text-decoration: none; border: 0; cursor: pointer; font: inherit; font-weight: 700; }
+.btn-primary { background: var(--mint); color: #062A22; }
+.btn-ghost { border: 1px solid var(--border); color: var(--text); background: transparent; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+.hero { padding: 88px 0 64px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 48px; align-items: center; }
+.eyebrow { color: var(--mint); font-weight: 700; letter-spacing: .12em; text-transform: uppercase; font-size: .8rem; }
+h1 { font-size: clamp(2.4rem, 5vw, 3.8rem); line-height: 1.08; letter-spacing: -.03em; margin: 12px 0 18px; font-weight: 800; }
+h2 { font-size: clamp(1.8rem, 3.4vw, 2.5rem); letter-spacing: -.02em; line-height: 1.15; margin: 0 0 14px; font-weight: 800; }
+h3 { font-size: 1.15rem; margin: 0 0 6px; }
+.lead { color: var(--text-2); font-size: 1.15rem; max-width: 34em; }
+.cta { display: flex; gap: 12px; flex-wrap: wrap; margin-top: 28px; }
+.phone { background: var(--card); border: 1px solid var(--border); border-radius: 36px; padding: 22px; max-width: 360px; margin-left: auto; }
+.phone .sum { font-size: 2.2rem; font-weight: 800; font-feature-settings: "tnum"; letter-spacing: -.02em; }
+.muted { color: var(--text-2); }
+.row { display: flex; justify-content: space-between; align-items: center; padding: 12px 0; border-top: 1px solid var(--border); font-feature-settings: "tnum"; }
+.pill { font-size: .72rem; font-weight: 700; padding: 3px 9px; border-radius: 999px; }
+.p-spend { color: var(--expense); background: rgba(251,113,133,.14); } .p-xfer { color: var(--transfer); background: rgba(96,165,250,.14); }
+.p-inv { color: var(--lavender); background: rgba(168,156,255,.14); } .p-inc { color: var(--income); background: rgba(52,211,153,.14); }
+section { padding: 72px 0; border-top: 1px solid rgba(41,64,82,.6); }
+.grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 18px; }
+.card { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 24px; }
+.card p { color: var(--text-2); margin: 0; }
+.steps { counter-reset: s; display: grid; grid-template-columns: repeat(4, 1fr); gap: 18px; }
+.steps .card::before { counter-increment: s; content: counter(s); display: inline-grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: rgba(76,229,186,.14); color: var(--mint); font-weight: 800; margin-bottom: 10px; }
+.plans { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.plan .price { font-size: 1.8rem; font-weight: 800; }
+ul.ticks { list-style: none; padding: 0; margin: 14px 0 0; } ul.ticks li { padding: 6px 0 6px 26px; position: relative; color: var(--text-2); }
+ul.ticks li::before { content: ""; position: absolute; left: 4px; top: 14px; width: 10px; height: 6px; border-left: 2px solid var(--mint); border-bottom: 2px solid var(--mint); transform: rotate(-45deg); }
+details { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 16px 20px; margin-bottom: 10px; }
+summary { cursor: pointer; font-weight: 700; }
+details p { color: var(--text-2); margin: 10px 0 0; }
+form { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px; }
+input[type=email] { flex: 1 1 260px; padding: 12px 16px; border-radius: 999px; border: 1px solid var(--border); background: var(--midnight-2); color: var(--text); font: inherit; }
+.note { font-size: .85rem; color: var(--text-2); margin-top: 10px; }
+footer { padding: 40px 0 56px; border-top: 1px solid var(--border); color: var(--text-2); font-size: .9rem; }
+footer .cols { display: flex; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+footer a { color: var(--text-2); }
+.thread-bg { position: absolute; inset: auto 0 0 0; height: 160px; pointer-events: none; opacity: .5; }
+.hero-wrap { position: relative; overflow: hidden; }
+@media (max-width: 900px) {
+  .hero { grid-template-columns: 1fr; padding-top: 56px; } .phone { margin: 0; }
+  .grid, .steps { grid-template-columns: 1fr 1fr; } nav ul { display: none; }
+}
+@media (max-width: 600px) { .grid, .steps, .plans { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header><div class="wrap"><nav aria-label="Main">
+  <a class="brand" href="#top"><img src="img/mark-on-dark.svg" alt=""><span class="word">Rupee<span class="t">Thread</span></span></a>
+  <ul><li><a href="#how">How it works</a></li><li><a href="#features">Features</a></li><li><a href="#privacy">Privacy</a></li><li><a href="#plans">Plans</a></li><li><a href="#faq">FAQ</a></li></ul>
+  <a class="btn btn-primary" href="#early">Early access</a>
+</nav></div></header>
+
+<main id="top">
+<div class="hero-wrap">
+<svg class="thread-bg" viewBox="0 0 1200 160" preserveAspectRatio="none" aria-hidden="true"><path d="M-20,120 C300,60 540,170 744,110 S1080,40 1220,80" fill="none" stroke="#4CE5BA" stroke-opacity=".2" stroke-width="2"/><circle cx="300" cy="94" r="5" fill="#4CE5BA" fill-opacity=".45"/><circle cx="744" cy="110" r="5" fill="#4CE5BA" fill-opacity=".45"/><circle cx="1032" cy="62" r="5" fill="#4CE5BA" fill-opacity=".45"/></svg>
+<div class="wrap hero">
+  <div>
+    <div class="eyebrow">Your Personal Financial Intelligence App</div>
+    <h1>Every rupee has a story.</h1>
+    <p class="lead">RupeeThread turns the transaction alerts your bank already sends into a clear, private record of your money: what you spent, what you earned, and what simply moved between your own accounts.</p>
+    <div class="cta"><a class="btn btn-primary" href="#early">Join early access</a><a class="btn btn-ghost" href="#how">See how it works</a></div>
+  </div>
+  <div class="phone" role="img" aria-label="Example RupeeThread home screen with invented figures">
+    <div class="muted">Spent this month (example)</div>
+    <div class="sum">₹42,180</div>
+    <div class="muted" style="margin-bottom:10px">Income ₹85,000 · transfers kept separate</div>
+    <div class="row"><span>Swiggy</span><span class="pill p-spend">Spending</span><span>−₹486</span></div>
+    <div class="row"><span>HDFC → ICICI</span><span class="pill p-xfer">Own transfer</span><span>₹20,000</span></div>
+    <div class="row"><span>SIP · Flexi Cap</span><span class="pill p-inv">Investment</span><span>₹5,000</span></div>
+    <div class="row"><span>Salary</span><span class="pill p-inc">Income</span><span>+₹85,000</span></div>
+    <div class="note">Illustration with invented data.</div>
+  </div>
+</div>
+</div>
+
+<section id="story"><div class="wrap">
+  <h2>Your money, as one story</h2>
+  <p class="lead">A salary credit, a grocery bill, a fuel payment, an EMI, a premium, a SIP, money sent home: each is a thread. RupeeThread connects them, so you see your financial life instead of a pile of alerts. Not all money moved is money spent, and RupeeThread knows the difference.</p>
+</div></section>
+
+<section id="how"><div class="wrap">
+  <h2>How RupeeThread works</h2>
+  <div class="steps">
+    <div class="card"><h3>Reads your bank alerts</h3><p>Transaction SMS from banks, cards and payment apps become transactions. OTPs and personal messages are skipped.</p></div>
+    <div class="card"><h3>Understands each one</h3><p>Spending, income, transfers between your accounts, card bills, investments and EMIs are told apart, with the reason shown.</p></div>
+    <div class="card"><h3>Connects the threads</h3><p>A bank debit and its fund-house confirmation count once. Possible duplicates are flagged for you, never guessed silently.</p></div>
+    <div class="card"><h3>Checks itself</h3><p>Compare with your bank statement to confirm transactions and find any the SMS missed.</p></div>
+  </div>
+</div></section>
+
+<section id="features"><div class="wrap">
+  <h2>What you get</h2>
+  <div class="grid">
+    <div class="card"><h3>Automatic ledger</h3><p>New alerts are recorded as they arrive, with history import from the messages already on your phone.</p></div>
+    <div class="card"><h3>Connect the Threads</h3><p>Review related transactions together: one decision per merchant, with explained suggestions and undo.</p></div>
+    <div class="card"><h3>Ask RupeeThread</h3><p>"How much on fuel this year?" Answers are calculated on your phone from your own records.</p></div>
+    <div class="card"><h3>Insights</h3><p>The chapters of your month: where it went, what changed, and how it compares.</p></div>
+    <div class="card"><h3>Statement check</h3><p>Import a CSV or Excel statement. See what matches, what's missing, and whether the statement adds up.</p></div>
+    <div class="card"><h3>Data Health</h3><p>Know how complete your records are, with every figure's calculation explained. No mystery scores.</p></div>
+  </div>
+</div></section>
+
+<section id="privacy"><div class="wrap">
+  <h2>Your finances stay yours</h2>
+  <p class="lead">In the offline edition, your financial records are processed and stored on your phone, in an encrypted database behind your fingerprint, face or PIN. That edition has no internet permission at all.</p>
+  <ul class="ticks"><li>No advertising and no loan offers</li><li>No analytics or trackers</li><li>Encrypted backups only your passphrase can open</li><li>Statements are read on the phone and never uploaded</li></ul>
+</div></section>
+
+<section id="plans"><div class="wrap">
+  <h2>Plans</h2>
+  <p class="lead">Pricing is being finalised. Security, access to your existing records and basic encrypted backup will always be free.</p>
+  <div class="plans">
+    <div class="card plan"><h3>RupeeThread</h3><div class="price">Free</div><ul class="ticks"><li>Automatic transaction capture</li><li>Spending, transfers and bills kept apart</li><li>App lock and encrypted backup</li></ul></div>
+    <div class="card plan"><h3>RupeeThread Pro</h3><div class="price">Coming soon</div><ul class="ticks"><li>Advanced insights</li><li>Statement reconciliation history</li><li>Premium exports</li></ul><p class="note">Pro features will be listed when they are available and tested.</p></div>
+  </div>
+</div></section>
+
+<section id="faq"><div class="wrap">
+  <h2>Questions</h2>
+  <details><summary>Does RupeeThread move money or connect to my bank?</summary><p>No. It reads the transaction alerts already on your phone. It cannot make payments and does not log in to your bank.</p></details>
+  <details><summary>Is my data uploaded anywhere?</summary><p>Not in the offline edition, which has no internet permission. Any future online edition will state exactly what it sends; financial records are not part of that.</p></details>
+  <details><summary>Which banks are supported?</summary><p>Many common Indian bank, card and payment-app alert formats are recognised. We only list a bank as supported after testing its formats, and messages the app can't read are shown to you rather than ignored.</p></details>
+  <details><summary>Which phones does it run on?</summary><p>Android 8.0 and newer, including foldables. iPhone doesn't allow apps to read SMS, so RupeeThread is Android-only.</p></details>
+  <details><summary>I used MoneyLens. Do I lose anything?</summary><p>No. MoneyLens was RupeeThread's earlier name. Updating keeps all your records, settings and lock, and MoneyLens backups restore normally.</p></details>
+</div></section>
+
+<section id="early"><div class="wrap">
+  <h2>Early access</h2>
+  <p class="lead">Be among the first to try RupeeThread.</p>
+  <form onsubmit="event.preventDefault(); document.getElementById('early-note').textContent = 'Draft page: registration is not live yet.';">
+    <label for="email" class="muted" style="width:100%">Email address</label>
+    <input id="email" type="email" required placeholder="you@example.com" autocomplete="email">
+    <button class="btn btn-primary" type="submit">Request access</button>
+  </form>
+  <p class="note" id="early-note">This draft collects nothing. Registration goes live only after the privacy policy and a storage approach are approved.</p>
+</div></section>
+</main>
+
+<footer><div class="wrap cols">
+  <div><span class="word">Rupee<span class="t">Thread</span></span>™<br>Your money. Your story. Your control.</div>
+  <div>Support: <a href="mailto:support@rupeethread.example">support@rupeethread.example</a> (placeholder until the domain is live)<br>
+  <a href="#">Privacy policy</a> · <a href="#">Terms of service</a> · <a href="#">Release notes</a> · <a href="#">Learn: money basics</a></div>
+  <div>RupeeThread™ is an unregistered trade mark.<br>Not a bank. Not financial advice.</div>
+</div></footer>
+</body>
+</html>
