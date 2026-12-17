@@ -20,6 +20,8 @@ fun signingValue(key: String, env: String): String? = System.getenv(env) ?: sign
 android {
     namespace = "com.moneylens.app"
     compileSdk = 36
+    // Exported Room schemas are packaged into the instrumentation APK so MigrationTest can open v1 databases.
+    sourceSets { getByName("androidTest").assets.srcDir("$projectDir/schemas") }
 
     defaultConfig {
         applicationId = "com.moneylens.app"
@@ -114,6 +116,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation("org.json:json:20240303") // real org.json for JVM unit tests (Android's is a stub there)
     androidTestImplementation(libs.junit)
+    androidTestImplementation("androidx.room:room-testing:2.6.1")
     androidTestImplementation(libs.androidx.test.ext)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(platform(libs.compose.bom))

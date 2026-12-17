@@ -385,7 +385,7 @@ class FinanceRepository(
         db.withTransaction {
             db.transactions().deleteAll(); db.sources().deleteAll(); db.accounts().deleteAll()
             db.knowledge().deleteAllOverrides(); db.knowledge().deleteAllRules()
-            db.logs().deleteAllAudit(); db.logs().deleteAllSync()
+            db.logs().deleteAllAudit(); db.logs().deleteAllSync(); db.statements().deleteAll()
         }
         prefs.clearAll()
     }

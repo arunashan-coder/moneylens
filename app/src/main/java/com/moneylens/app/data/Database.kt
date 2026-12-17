@@ -258,13 +258,36 @@ interface LogDao {
     suspend fun deleteAllSync()
 }
 
+@Dao
+interface StatementDao {
+    @Insert suspend fun insert(i: StatementImportEntity): Long
+    @Update suspend fun update(i: StatementImportEntity)
+    @Query("SELECT * FROM statement_imports ORDER BY importedAt DESC") fun observe(): kotlinx.coroutines.flow.Flow<List<StatementImportEntity>>
+    @Query("SELECT * FROM statement_imports") suspend fun all(): List<StatementImportEntity>
+    @Query("SELECT * FROM statement_imports WHERE id = :id") suspend fun get(id: Long): StatementImportEntity?
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAll(list: List<StatementImportEntity>)
+    @Query("DELETE FROM statement_imports") suspend fun deleteAll()
+    @Query("SELECT * FROM transactions WHERE (accountId = :accountId OR :accountId IS NULL) AND txnTime BETWEEN :from AND :to AND isDemo = 0")
+    suspend fun txnsBetween(accountId: Long?, from: Long, to: Long): List<TransactionEntity>
+    @Query("UPDATE transactions SET statementVerifiedAt = :at, statementImportId = :importId WHERE id IN (:ids)")
+    suspend fun markVerified(ids: List<Long>, at: Long, importId: Long)
+    @Query("UPDATE transactions SET statementVerifiedAt = NULL, statementImportId = NULL WHERE statementImportId = :importId AND source != 'STATEMENT'")
+    suspend fun clearVerified(importId: Long)
+    @Query("DELETE FROM transactions WHERE statementImportId = :importId AND source = 'STATEMENT'")
+    suspend fun deleteCreated(importId: Long): Int
+}
+
 @Database(
     entities = [
         SourceMessageEntity::class, AccountEntity::class, TransactionEntity::class, MerchantOverrideEntity::class,
         RuleEntity::class, CustomCategoryEntity::class, AuditEntity::class, SyncLogEntity::class,
+        StatementImportEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = true,
+    // v1 → v2 only adds a table and two nullable columns, so Room generates the migration from the exported
+    // schemas; it is verified by MigrationTest. Destructive fallback stays disabled.
+    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2)],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun sources(): SourceDao
@@ -272,6 +295,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun accounts(): AccountDao
     abstract fun knowledge(): KnowledgeDao
     abstract fun logs(): LogDao
+    abstract fun statements(): StatementDao
 
     companion object {
         const val NAME = "moneylens.db"

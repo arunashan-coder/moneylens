@@ -88,6 +88,10 @@ data class TransactionEntity(
     val parserVersion: Int,
     val createdAt: Long,
     val updatedAt: Long,
+    /** Schema v2: when a bank/card statement line confirmed this transaction. */
+    val statementVerifiedAt: Long? = null,
+    /** Schema v2: the statement import that verified (or, with source STATEMENT, created) this transaction; lets an import be undone. */
+    val statementImportId: Long? = null,
 )
 
 /** "Remember this for all future transactions from this merchant." */
@@ -144,4 +148,23 @@ data class SyncLogEntity(
     val ignored: Int,
     val failed: Int,
     val message: String?,
+)
+
+/** Schema v2. One row per statement file imported. Only totals are kept: statement rows themselves are not stored. */
+@Entity(tableName = "statement_imports", indices = [Index("accountId")])
+data class StatementImportEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val accountId: Long?,
+    val label: String,
+    val importedAt: Long,
+    val fromDay: Long,
+    val toDay: Long,
+    val lines: Int,
+    val matched: Int,
+    val added: Int,
+    val debitsMinor: Long,
+    val creditsMinor: Long,
+    /** null = statement had no running balance; true/false = balance check result. */
+    val balanceOk: Boolean?,
+    val undoneAt: Long? = null,
 )
