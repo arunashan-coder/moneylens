@@ -47,7 +47,7 @@ object ReconcileEffects {
             Reconciler.Level.NEW -> none
             Reconciler.Level.SAME_EVENT -> Outcome(true, cand, null, false)
             Reconciler.Level.PROBABLE_DUPLICATE -> {
-                val single = policy.provisionalSingleCount && d.confidence >= Reconciler.SINGLE_COUNT_CONFIDENCE
+                val single = policy.provisionalSingleCount && d.confidence >= policy.singleCountConfidence
                 Outcome(false, cand.copy(reviewReason = Review.PROBABLE_DUPLICATE, linkedId = d.otherId, linkType = "PROBABLE_DUPLICATE",
                     isLinkedDuplicate = single,
                     note = note + if (single) "\nCounted once until you confirm whether these are two separate payments." else "\nCounted until you decide."), null, false)

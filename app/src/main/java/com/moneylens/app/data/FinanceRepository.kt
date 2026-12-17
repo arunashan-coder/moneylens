@@ -287,16 +287,22 @@ class FinanceRepository(
             audit(x.id, "RECHECKED", "Linked as a confirmation of #${m.id}; counted once")
             confirmations++
         }
-        // V26: strong probable duplicates are counted once until you decide (they stay flagged and reversible).
+        // V34: re-evaluate every undecided probable duplicate under the duplicate tiers. Only high-confidence ones
+        // (balance unchanged, or a payment-app report paired with one bank alert) stay excluded until you decide;
+        // weaker ones excluded by 0.11.33 are counted again and stay flagged. Your own decisions are never changed.
         val again = t.all()
-        for (x in again.filter { it.reviewReason == ReviewReason.PROBABLE_DUPLICATE && !it.isLinkedDuplicate && !it.userEdited }) {
-            val pool = again.filter { it.id != x.id && it.amountMinor == x.amountMinor && kotlin.math.abs(it.txnTime - x.txnTime) <= 3 * 86_400_000L }
-            val d = com.moneylens.core.Reconciler.decide(x.toView(), pool.map { it.toView() })
-            if (d.level == com.moneylens.core.Reconciler.Level.PROBABLE_DUPLICATE && d.confidence >= com.moneylens.core.Reconciler.SINGLE_COUNT_CONFIDENCE) {
-                t.update(x.copy(isLinkedDuplicate = true, updatedAt = now,
-                    explanation = x.explanation + "\nRe-check: counted once until you confirm whether these are two separate payments"))
-                audit(x.id, "RECHECKED", "Probable duplicate counted once (reversible)")
-                singleCounted++
+        for (x in again.filter { it.reviewReason == ReviewReason.PROBABLE_DUPLICATE && !it.userEdited }.sortedBy { it.txnTime }) {
+            val pool = t.all().filter { it.id != x.id && it.amountMinor == x.amountMinor && kotlin.math.abs(it.txnTime - x.txnTime) <= 3 * 86_400_000L }
+            val d = com.moneylens.core.Reconciler.decide(x.toView().copy(isLinkedDuplicate = false), pool.map { it.toView() })
+            val exclude = d.level == com.moneylens.core.Reconciler.Level.PROBABLE_DUPLICATE && d.confidence >= com.moneylens.core.Reconciler.SINGLE_COUNT_CONFIDENCE
+            val stillPossible = d.level == com.moneylens.core.Reconciler.Level.PROBABLE_DUPLICATE
+            if (exclude != x.isLinkedDuplicate || !stillPossible) {
+                t.update(x.copy(isLinkedDuplicate = exclude, linkedId = d.otherId ?: x.linkedId, updatedAt = now,
+                    reviewReason = if (stillPossible) x.reviewReason else null,
+                    explanation = x.explanation + "\nRe-check: " + d.explanation +
+                        (if (exclude) " Counted once until you confirm." else if (stillPossible) " Counted until you confirm." else "")))
+                audit(x.id, "RECHECKED", if (exclude) "Probable duplicate counted once (reversible)" else if (stillPossible) "Possible duplicate counted again (weak evidence)" else "Not a duplicate: ${d.explanation}")
+                if (exclude) singleCounted++
             }
         }
         DataEvents.bump()

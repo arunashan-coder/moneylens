@@ -38,7 +38,8 @@ class LedgerSimulator(
         val individual: Boolean = false,
     ) {
         fun view() = Reconciler.TxnView(id, parsed.institution, parsed.accountMask, parsed.accountType, parsed.amountMinor, parsed.currency,
-            parsed.direction, state.eventType, merchantKey, parsed.reference, parsed.txnTime, parsed.senderId, state.isLinkedDuplicate)
+            parsed.direction, state.eventType, merchantKey, parsed.reference, parsed.txnTime, parsed.senderId, state.isLinkedDuplicate,
+            parsed.balanceMinor, state.linkedId)
         fun entry() = Ledger.Entry(id, state.eventType, parsed.direction, parsed.amountMinor, state.categoryId,
             parsed.institution?.let { "$it|${parsed.accountMask}" } ?: parsed.accountMask, parsed.accountType,
             excluded = excluded, isLinkedDuplicate = state.isLinkedDuplicate, status = parsed.status, currency = parsed.currency)

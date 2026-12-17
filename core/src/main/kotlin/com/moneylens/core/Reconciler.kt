@@ -23,6 +23,10 @@ object Reconciler {
         val txnTime: Long,
         val senderId: String?,
         val isLinkedDuplicate: Boolean = false,
+        /** Account balance stated in the alert, if any. Used as evidence: an unchanged balance means the same payment. */
+        val balanceMinor: Long? = null,
+        /** For a linked duplicate, the record it duplicates. Lets a payment-app report pair with only one bank debit. */
+        val linkedId: Long? = null,
     )
 
     enum class Level { NEW, SAME_EVENT, PROBABLE_DUPLICATE, TRANSFER_PAIR, CARD_SETTLEMENT_PAIR, REFUND_OF, CONFIRMATION_OF, CONFIRMED_BY }
@@ -36,10 +40,26 @@ object Reconciler {
         val confirmationPairs: Boolean = true,
         /** Count strong probable duplicates (confidence ≥ 60) once until the user decides; flagged and reversible. */
         val provisionalSingleCount: Boolean = true,
-    ) { companion object { val CURRENT = Policy(); val V25 = Policy(confirmationPairs = false, provisionalSingleCount = false) } }
+        /**
+         * V34 duplicate tiers: balance evidence, one-to-one pairing of payment-app reports, and provisional exclusion
+         * only at high confidence. Off = the 0.11.33 behaviour (exclusion from confidence 60, no balance or pairing checks).
+         */
+        val strictDuplicateTiers: Boolean = true,
+    ) {
+        val singleCountConfidence get() = if (strictDuplicateTiers) SINGLE_COUNT_CONFIDENCE else 60
+        companion object {
+            val CURRENT = Policy()
+            val V33 = Policy(strictDuplicateTiers = false)
+            val V25 = Policy(confirmationPairs = false, provisionalSingleCount = false, strictDuplicateTiers = false)
+        }
+    }
 
-    /** Confidence at or above which a probable duplicate is counted once until the user decides. */
-    const val SINGLE_COUNT_CONFIDENCE = 60
+    /**
+     * Duplicate tiers (see docs/v34/DUPLICATES.md):
+     * exact (same text re-delivered, or same reference) → merged; high-confidence probable (≥ 85) → counted once
+     * provisionally, disclosed and reversible; weak possible (< 85) → both counted, flagged for the user.
+     */
+    const val SINGLE_COUNT_CONFIDENCE = 85
 
     data class Decision(val level: Level, val otherId: Long?, val explanation: String, val confidence: Int)
 
@@ -143,18 +163,39 @@ object Reconciler {
         }
 
         // Same direction, same amount, close in time.
+        // A record that already has a duplicate linked to it is "taken": a second app report cannot pair with it too.
+        val taken = if (policy.strictDuplicateTiers) existing.filter { it.isLinkedDuplicate }.mapNotNull { it.linkedId }.toSet() else emptySet()
         sameAmount.filter { it.direction == candidate.direction }.sortedBy { abs(it.txnTime - candidate.txnTime) }.forEach { o ->
             val dt = abs(o.txnTime - candidate.txnTime)
             val bothRefs = o.reference != null && candidate.reference != null
             if (bothRefs && o.reference != candidate.reference) return@forEach // different references: distinct events
             if (sameAccount(o, candidate) && dt <= 3 * MIN && similarMerchant(o.merchantKey, candidate.merchantKey)) {
-                return Decision(Level.PROBABLE_DUPLICATE, o.id,
+                if (!policy.strictDuplicateTiers) return Decision(Level.PROBABLE_DUPLICATE, o.id,
                     "Same account, amount and merchant within ${dt / 1000}s. Could be a repeated alert or two genuine purchases: please confirm", 70)
+                val (b1, b2) = o.balanceMinor to candidate.balanceMinor
+                if (b1 != null && b2 != null) {
+                    if (b1 == b2) return Decision(Level.PROBABLE_DUPLICATE, o.id,
+                        "Same account, amount and merchant, and the balance did not change between the two alerts: the same payment reported twice", 92)
+                    // The balance moved by the amount: two genuine payments. Not a duplicate.
+                    if (abs(b1 - b2) == candidate.amountMinor) return@forEach
+                }
+                return Decision(Level.PROBABLE_DUPLICATE, o.id,
+                    "Same account, amount and merchant within ${dt / 1000}s. Repeat purchases like this are common (app stores, top-ups), so both are counted until you confirm", 55)
             }
             val oneHasNoAccount = o.accountMask == null || candidate.accountMask == null
-            if (oneHasNoAccount && dt <= 10 * MIN && o.senderId != candidate.senderId) {
-                return Decision(Level.PROBABLE_DUPLICATE, o.id,
-                    "Same amount within ${dt / 60000} min from a different sender (e.g. bank and payment app). Possibly the same payment reported twice", 60)
+            if (oneHasNoAccount && o.senderId != candidate.senderId) {
+                if (!policy.strictDuplicateTiers) {
+                    if (dt <= 10 * MIN) return Decision(Level.PROBABLE_DUPLICATE, o.id,
+                        "Same amount within ${dt / 60000} min from a different sender (e.g. bank and payment app). Possibly the same payment reported twice", 60)
+                } else if (o.id !in taken) {
+                    // A payment-app report and the bank alert for the same payment. Paired one-to-one, so two real
+                    // payments of the same amount (two bank alerts + two app reports) stay two.
+                    val merchantAgrees = o.merchantKey != null && candidate.merchantKey != null && similarMerchant(o.merchantKey, candidate.merchantKey)
+                    if (dt <= 10 * MIN || (dt <= 2 * 60 * MIN && merchantAgrees)) return Decision(Level.PROBABLE_DUPLICATE, o.id,
+                        "Same amount ${if (merchantAgrees) "and payee " else ""}reported by a different sender ${dt / 60000} min apart (e.g. bank and payment app): the same payment reported twice", 85)
+                    if (sameDay(o.txnTime, candidate.txnTime)) return Decision(Level.PROBABLE_DUPLICATE, o.id,
+                        "Same amount reported by a different sender on the same day. Could be one payment reported twice or two payments: both counted until you confirm", 50)
+                }
             }
             // Large identical amounts on the same day deserve a second look (e.g. lender and bank both reporting an EMI).
             if (candidate.amountMinor >= 5_000_00 && sameDay(o.txnTime, candidate.txnTime) && !similarMerchantStrict(o.merchantKey, candidate.merchantKey)) {

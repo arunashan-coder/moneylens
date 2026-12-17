@@ -11,12 +11,22 @@ import java.io.File
 class LedgerValidationTest {
     private val h = SyntheticHistory.generate()
     private val before by lazy { LedgerValidation.run(h, Reconciler.Policy.V25, "0.11.25 rules") }
-    private val after by lazy { LedgerValidation.run(h, Reconciler.Policy.CURRENT, "V26 rules") }
+    private val after by lazy { LedgerValidation.run(h, Reconciler.Policy.CURRENT, "This build") }
 
     @Test fun writeReport() {
-        val md = LedgerValidation.markdown(h, before, after)
-        File("build/reports/ledger").mkdirs()
-        File("build/reports/ledger/ledger-validation.md").writeText(md)
+        LedgerValidation.writeAll(File("build/reports/ledger"))
+    }
+
+    @Test fun everyDuplicateScenarioCountsEachPaymentExactlyOnce() {
+        val failing = LedgerValidation.scenarios(listOf(Reconciler.Policy.CURRENT to "This build"))
+            .filter { s -> !s.ok(s.byPolicy.single()) }.map { s -> s.scenario.name + ": " + s.byPolicy.single().let { it.doubleCounted + it.incorrectlySuppressed + it.missed } }
+        assertTrue("Scenarios failing: $failing", failing.isEmpty())
+    }
+
+    @Test fun nothingRealIsSuppressedAndTotalsAreExact() {
+        assertTrue(after.incorrectlySuppressed.toString(), after.incorrectlySuppressed.isEmpty())
+        assertTrue(after.lines.filter { it.diff != 0L }.toString(), after.totalsExact)
+        assertEquals(0, after.nonFinancialCounted)
     }
 
     private fun ids(prefix: String) = h.events.filter { it.id.startsWith("$prefix-") }.map { it.id }.toSet()

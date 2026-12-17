@@ -47,6 +47,8 @@ fun TransactionEntity.toView(): Reconciler.TxnView = Reconciler.TxnView(
     txnTime = txnTime,
     senderId = senderId,
     isLinkedDuplicate = isLinkedDuplicate,
+    balanceMinor = balanceMinor,
+    linkedId = linkedId,
 )
 
 object ReviewReason {
