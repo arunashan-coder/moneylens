@@ -137,7 +137,7 @@ fun AssistantScreen(open: (String) -> Unit, vm: AssistantViewModel = hiltViewMod
         item {
             SectionHeader("Try asking")
             BoxWithConstraints {
-                val cols = if (maxWidth > 600.dp) 4 else 2
+                val cols = when { maxWidth > 600.dp -> 4; maxWidth < 380.dp -> 1; else -> 2 }
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     suggestions.chunked(cols).forEach { row ->
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -193,7 +193,7 @@ private fun AskHero() {
                 style = MaterialTheme.typography.bodyMedium, color = fin.muted)
         }
         Spacer(Modifier.width(8.dp))
-        InsightOrb(Modifier.size(112.dp))
+        InsightOrb(Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400) 84.dp else 112.dp))
     }
 }
 

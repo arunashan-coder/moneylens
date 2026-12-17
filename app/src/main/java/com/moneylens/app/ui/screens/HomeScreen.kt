@@ -108,32 +108,42 @@ private fun HomeContent(open: (String) -> Unit, wide: Boolean, vm: HomeViewModel
     val period by vm.period.collectAsStateWithLifecycle()
     var explainHealth by remember { mutableStateOf(false) }
 
+    val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400 && !wide
     val top: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BrandLockup(Modifier.weight(1f))
-            CircleIconButton(MLIcons.search, "Search transactions") { open(Routes.txns(period = "LIFETIME")) }
+            BrandLockup(Modifier.weight(1f), tagline = if (narrow) null else "Your money, clearly")
+            val b = if (narrow) 40.dp else 44.dp
+            CircleIconButton(MLIcons.search, "Search transactions", size = b) { open(Routes.txns(period = "LIFETIME")) }
             Spacer(Modifier.width(8.dp))
-            CircleIconButton(MLIcons.shield, "Security Centre", dot = LocalFin.current.brand) { open("security") }
+            CircleIconButton(MLIcons.shield, "Security Centre", dot = LocalFin.current.brand, size = b) { open("security") }
             Spacer(Modifier.width(8.dp))
-            CircleIconButton(MLIcons.accountCircle, "Settings") { open("settings") }
+            CircleIconButton(MLIcons.accountCircle, "Settings", size = b) { open("settings") }
         }
-        Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                val name = firstName(st.settings.ownerNames)
+        val name = firstName(st.settings.ownerNames)
+        val greet: @Composable (Modifier) -> Unit = { m ->
+            Column(m) {
                 Text(if (name != null) "${greeting()}, $name" else greeting(), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Here's your financial snapshot", style = MaterialTheme.typography.bodyMedium, color = LocalFin.current.muted)
+                Text("Here's your financial snapshot", style = MaterialTheme.typography.bodyMedium, color = LocalFin.current.muted, maxLines = 1)
             }
-            PeriodPill(period) { vm.period.value = it }
+        }
+        if (narrow) {
+            greet(Modifier.padding(top = 20.dp))
+            PeriodPill(period, Modifier.padding(top = 12.dp)) { vm.period.value = it }
+        } else {
+            Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+                greet(Modifier.weight(1f))
+                PeriodPill(period) { vm.period.value = it }
+            }
         }
     }
-    val hero: @Composable () -> Unit = { Reveal { HeroCard(st, period.name, open) } }
+    val hero: @Composable () -> Unit = { Reveal { HeroCard(st, period.name, open, showIcons = !narrow) } }
     val actions: @Composable () -> Unit = {
         val fin = LocalFin.current
         Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             QuickAction(MLIcons.addCircle, "Add expense", fin.brand, Modifier.weight(1f), onAdd)
             QuickAction(MLIcons.download, "Import history", fin.lavender, Modifier.weight(1f)) { open("import") }
             QuickAction(MLIcons.rule, "Review items", fin.warning, Modifier.weight(1f)) { open("review") }
-            QuickAction(MLIcons.cloudUpload, "Backup & restore", fin.transfer, Modifier.weight(1f)) { open("security") }
+            QuickAction(MLIcons.cloudUpload, "Backup", fin.transfer, Modifier.weight(1f)) { open("security") }
         }
     }
     val banners: @Composable () -> Unit = {
@@ -231,7 +241,7 @@ private fun HomeContent(open: (String) -> Unit, wide: Boolean, vm: HomeViewModel
 }
 
 @Composable
-private fun HeroCard(st: HomeState, period: String, open: (String) -> Unit) {
+private fun HeroCard(st: HomeState, period: String, open: (String) -> Unit, showIcons: Boolean = true) {
     val fin = LocalFin.current
     val s = st.summary
     MLCard(
@@ -261,11 +271,11 @@ private fun HeroCard(st: HomeState, period: String, open: (String) -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(top = 6.dp))
                 HorizontalDivider(Modifier.padding(vertical = 14.dp), color = fin.stroke)
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                    MetricCell(MLIcons.accountBalanceWallet, fin.income, "Income", money(s?.incomeMinor ?: 0), Modifier.weight(1f))
+                    MetricCell(MLIcons.accountBalanceWallet, fin.income, "Income", money(s?.incomeMinor ?: 0).substringBefore('.'), Modifier.weight(1f), showIcon = showIcons)
                     VerticalDivider(Modifier.padding(horizontal = 6.dp).fillMaxHeight(), color = fin.stroke)
-                    MetricCell(MLIcons.insights, fin.lavender, "Net cash flow", money(s?.netExternalCashFlowMinor ?: 0), Modifier.weight(1f))
+                    MetricCell(MLIcons.queryStats, fin.lavender, "Net cash flow", money(s?.netExternalCashFlowMinor ?: 0).substringBefore('.'), Modifier.weight(1f), showIcon = showIcons)
                     VerticalDivider(Modifier.padding(horizontal = 6.dp).fillMaxHeight(), color = fin.stroke)
-                    MetricCell(MLIcons.percent, fin.brand, "Savings rate", s?.savingsRatePercent?.let { "$it%" } ?: "–", Modifier.weight(0.85f))
+                    MetricCell(MLIcons.percent, fin.brand, "Savings rate", s?.savingsRatePercent?.let { "$it%" } ?: "–", Modifier.weight(0.85f), showIcon = showIcons)
                 }
             }
         }

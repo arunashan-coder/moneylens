@@ -156,12 +156,14 @@ fun TxnRow(t: TransactionEntity, categoryName: String, onClick: () -> Unit) {
         Column(Modifier.weight(1f)) {
             Text(t.displayName(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 color = if (dim) fin.muted else MaterialTheme.colorScheme.onSurface)
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("$categoryName · ${fmtDay(t.txnTime)}", style = MaterialTheme.typography.bodySmall, color = fin.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (t.isDemo) StatusPill("Demo", fin.warning)
-                if (t.reviewReason != null && !t.isLinkedDuplicate) StatusPill(ReviewReason.label(t.reviewReason), fin.warning)
-                if (t.isLinkedDuplicate) StatusPill("Merged", fin.muted)
-                if (t.excluded) StatusPill("Excluded", fin.muted)
+            Text("$categoryName · ${fmtDay(t.txnTime)}", style = MaterialTheme.typography.bodySmall, color = fin.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (t.isDemo || t.reviewReason != null || t.isLinkedDuplicate || t.excluded) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 4.dp)) {
+                    if (t.isDemo) StatusPill("Demo", fin.warning)
+                    if (t.reviewReason != null && !t.isLinkedDuplicate) StatusPill(ReviewReason.label(t.reviewReason), fin.warning)
+                    if (t.isLinkedDuplicate) StatusPill("Merged", fin.muted)
+                    if (t.excluded) StatusPill("Excluded", fin.muted)
+                }
             }
         }
         Spacer(Modifier.width(10.dp))

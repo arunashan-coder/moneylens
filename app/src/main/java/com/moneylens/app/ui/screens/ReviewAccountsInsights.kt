@@ -335,9 +335,8 @@ fun InsightsScreen(open: (String) -> Unit, vm: InsightsViewModel = hiltViewModel
         androidx.compose.ui.graphics.Brush.verticalGradient(listOf(fin.canvasTop, MaterialTheme.colorScheme.background), endY = 900f))) {
         val wide = maxWidth > 760.dp
         val header: @Composable () -> Unit = {
-            com.moneylens.app.ui.components.ScreenHeader("Insights", "Where it went, what changed") {
-                com.moneylens.app.ui.components.PeriodPill(period) { vm.period.value = it }
-            }
+            com.moneylens.app.ui.components.ScreenHeader("Insights", "Where it went, what changed")
+            com.moneylens.app.ui.components.PeriodPill(period, Modifier.padding(top = 10.dp)) { vm.period.value = it }
         }
         val compare: @Composable () -> Unit = { CompareCards(st) }
         val chart: @Composable () -> Unit = {
@@ -500,18 +499,23 @@ private fun CompareCards(st: com.moneylens.app.ui.InsightsState) {
             val (label, now, before) = t
             com.moneylens.app.ui.components.MLCard(Modifier.weight(1f)) {
                 Text(label, style = MaterialTheme.typography.labelMedium, color = fin.muted)
-                Text(money(now ?: 0), style = MaterialTheme.typography.titleLarge.merge(NumberStyle), maxLines = 1)
+                Text(money(now ?: 0).substringBefore('.'), style = MaterialTheme.typography.titleLarge.merge(NumberStyle), maxLines = 1, softWrap = false)
                 val ch = com.moneylens.core.FinancialHealth.changePercent(now ?: 0, before)
                 if (ch != null) {
                     val good = if (lowerIsBetter) ch <= 0 else ch >= 0
-                    Text((if (ch >= 0) "▲ " else "▼ ") + "${kotlin.math.abs(ch)}%", style = MaterialTheme.typography.labelMedium, color = if (good) fin.income else fin.expense)
-                } else Text("No comparison", style = MaterialTheme.typography.labelMedium, color = fin.muted)
+                    Text((if (ch >= 0) "▲ " else "▼ ") + "${kotlin.math.abs(ch)}% vs before", style = MaterialTheme.typography.labelMedium, color = if (good) fin.income else fin.expense, maxLines = 1)
+                } else Text("No earlier data", style = MaterialTheme.typography.labelMedium, color = fin.muted, maxLines = 1)
             }
         }
-        com.moneylens.app.ui.components.MLCard(Modifier.weight(0.8f)) {
-            Text("Saved", style = MaterialTheme.typography.labelMedium, color = fin.muted)
-            Text(s?.savingsRatePercent?.let { "$it%" } ?: "–", style = MaterialTheme.typography.titleLarge.merge(NumberStyle))
-            Text("of income", style = MaterialTheme.typography.labelMedium, color = fin.muted)
+    }
+    com.moneylens.app.ui.components.MLCard(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.moneylens.app.ui.components.IconTile(com.moneylens.app.ui.theme.MLIcons.savings, fin.brand, size = 38.dp, iconSize = 20.dp)
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("Kept after spending, EMIs and payments to people", style = MaterialTheme.typography.labelMedium, color = fin.muted)
+                Text(s?.savingsRatePercent?.let { "$it% of income" } ?: "No income recorded", style = MaterialTheme.typography.titleMedium)
+            }
         }
     }
 }

@@ -164,9 +164,9 @@ fun IconTile(icon: ImageVector, tint: Color, modifier: Modifier = Modifier, size
 
 /** Round icon button used in top bars, with an optional status dot. */
 @Composable
-fun CircleIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, dot: Color? = null, onClick: () -> Unit) {
+fun CircleIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, dot: Color? = null, size: Dp = 44.dp, onClick: () -> Unit) {
     val fin = LocalFin.current
-    Box(modifier.size(44.dp).clip(CircleShape).background(fin.card).border(1.dp, fin.stroke, CircleShape)
+    Box(modifier.size(size).clip(CircleShape).background(fin.card).border(1.dp, fin.stroke, CircleShape)
         .pressable(onClick = onClick).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
         Icon(icon, null, modifier = Modifier.size(22.dp), tint = MaterialTheme.colorScheme.onSurface)
         if (dot != null) Box(Modifier.align(Alignment.TopEnd).padding(9.dp).size(8.dp).clip(CircleShape).background(dot))
@@ -341,10 +341,9 @@ fun SecondaryButton(text: String, modifier: Modifier = Modifier.fillMaxWidth(), 
 
 /** Icon + label + value used inside hero and summary cards. */
 @Composable
-fun MetricCell(icon: ImageVector, tint: Color, label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Color.Unspecified) {
+fun MetricCell(icon: ImageVector, tint: Color, label: String, value: String, modifier: Modifier = Modifier, valueColor: Color = Color.Unspecified, showIcon: Boolean = true) {
     Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        IconTile(icon, tint, size = 38.dp, iconSize = 19.dp)
-        Spacer(Modifier.width(10.dp))
+        if (showIcon) { IconTile(icon, tint, size = 38.dp, iconSize = 19.dp); Spacer(Modifier.width(10.dp)) }
         Column {
             Text(label, style = MaterialTheme.typography.labelMedium, color = LocalFin.current.muted, maxLines = 1)
             Text(value, style = MaterialTheme.typography.titleMedium.merge(NumberStyle), maxLines = 1, color = valueColor)
@@ -646,12 +645,12 @@ fun BrandMark(modifier: Modifier = Modifier, progress: Float = 1f, mono: Color? 
 
 /** "Money" + accented "Lens" wordmark. */
 @Composable
-fun Wordmark(modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.headlineSmall) {
+fun Wordmark(modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.headlineSmall, maxLines: Int = Int.MAX_VALUE) {
     val fin = LocalFin.current
     Text(buildAnnotatedString {
         withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("Money") }
         withStyle(SpanStyle(color = fin.brand)) { append("Lens") }
-    }, modifier, style = style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold))
+    }, modifier, style = style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), maxLines = maxLines, softWrap = maxLines != 1)
 }
 
 /** Brand lock-up used in the top bar: mark + wordmark + tagline. */
@@ -661,8 +660,8 @@ fun BrandLockup(modifier: Modifier = Modifier, tagline: String? = "Your money, c
         BrandMark(Modifier.size(40.dp))
         Spacer(Modifier.width(10.dp))
         Column {
-            Wordmark(style = MaterialTheme.typography.titleLarge)
-            if (tagline != null) Text(tagline, style = MaterialTheme.typography.bodySmall, color = LocalFin.current.muted)
+            Wordmark(style = MaterialTheme.typography.titleLarge, maxLines = 1)
+            if (tagline != null) Text(tagline, style = MaterialTheme.typography.bodySmall, color = LocalFin.current.muted, maxLines = 1)
         }
     }
 }
