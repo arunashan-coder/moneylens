@@ -136,7 +136,7 @@ class FinanceRepository(
         DataEvents.bump()
     }
 
-    data class RecheckReport(val heldAsSpam: Int, val cardSettlements: Int, val ownTransfers: Int) {
+    data class RecheckReport(val heldAsSpam: Int, val cardSettlements: Int, val ownTransfers: Int, val confirmations: Int = 0, val singleCounted: Int = 0) {
         fun text() = "Re-check complete: $heldAsSpam possible fake alert(s) taken out of totals, $cardSettlements card bill payment(s) and $ownTransfers own-account transfer(s) corrected."
     }
 
@@ -146,7 +146,7 @@ class FinanceRepository(
      */
     suspend fun recheckAll(): RecheckReport {
         val classifier = ingestion.classifier()
-        var spam = 0; var cards = 0; var transfers = 0
+        var spam = 0; var cards = 0; var transfers = 0; var confirmations = 0; var singleCounted = 0
         val now = now()
         for (x in t.all()) {
             if (x.userEdited || x.source != "SMS" || x.isLinkedDuplicate) continue
@@ -199,8 +199,40 @@ class FinanceRepository(
             }
             if (!r.isLinkedDuplicate) t.update(r.copy(isLinkedDuplicate = true, linkedId = debit.id, linkType = "CARD_SETTLEMENT_PAIR", updatedAt = now))
         }
+        // V26: link fund-house, broker, insurer and lender confirmations to the bank/card movement they confirm,
+        // so the same money is counted once (this repairs data recorded by earlier versions).
+        val fresh = t.all()
+        val usedConf = HashSet<Long>()
+        for (x in fresh.filter { !it.isLinkedDuplicate && !it.userEdited && it.linkType == null && com.moneylens.core.Institutions.isConfirmationSource(it.institution) }) {
+            val m = fresh.filter { o ->
+                o.id != x.id && o.id !in usedConf && !o.isLinkedDuplicate && !com.moneylens.core.Institutions.isConfirmationSource(o.institution) &&
+                    o.amountMinor == x.amountMinor && o.direction == x.direction && o.currency == x.currency &&
+                    kotlin.math.abs(o.txnTime - x.txnTime) <= 3 * 86_400_000L && (o.accountMask != null || o.institution != null) &&
+                    o.event() !in setOf(EventType.INTERNAL_TRANSFER, EventType.CARD_SETTLEMENT, EventType.CASH_WITHDRAWAL)
+            }.minByOrNull { kotlin.math.abs(it.txnTime - x.txnTime) } ?: continue
+            usedConf += m.id
+            val d = com.moneylens.core.Reconciler.Decision(com.moneylens.core.Reconciler.Level.CONFIRMATION_OF, m.id,
+                "${x.institution} confirmed a payment your bank or card already reported: counted once", 85)
+            val out = com.moneylens.core.ReconcileEffects.apply(d, x.toState(), Direction.valueOf(x.direction), m.toState())
+            t.update(x.withState(out.candidate).copy(updatedAt = now))
+            out.other?.let { t.update(m.withState(it).copy(updatedAt = now)) }
+            audit(x.id, "RECHECKED", "Linked as a confirmation of #${m.id}; counted once")
+            confirmations++
+        }
+        // V26: strong probable duplicates are counted once until you decide (they stay flagged and reversible).
+        val again = t.all()
+        for (x in again.filter { it.reviewReason == ReviewReason.PROBABLE_DUPLICATE && !it.isLinkedDuplicate && !it.userEdited }) {
+            val pool = again.filter { it.id != x.id && it.amountMinor == x.amountMinor && kotlin.math.abs(it.txnTime - x.txnTime) <= 3 * 86_400_000L }
+            val d = com.moneylens.core.Reconciler.decide(x.toView(), pool.map { it.toView() })
+            if (d.level == com.moneylens.core.Reconciler.Level.PROBABLE_DUPLICATE && d.confidence >= com.moneylens.core.Reconciler.SINGLE_COUNT_CONFIDENCE) {
+                t.update(x.copy(isLinkedDuplicate = true, updatedAt = now,
+                    explanation = x.explanation + "\nRe-check: counted once until you confirm whether these are two separate payments"))
+                audit(x.id, "RECHECKED", "Probable duplicate counted once (reversible)")
+                singleCounted++
+            }
+        }
         DataEvents.bump()
-        return RecheckReport(spam, cards, transfers)
+        return RecheckReport(spam, cards, transfers, confirmations, singleCounted)
     }
 
     /** Duplicate review: merge (hide from totals, keep the record) or confirm both are real. Reversible. */
@@ -211,7 +243,7 @@ class FinanceRepository(
             audit(id, "MERGED", "Marked as a duplicate of #${txn.linkedId}; hidden from totals (restorable)")
             txn.linkedId?.let { audit(it, "MERGED_IN", "Transaction #$id merged into this one") }
         } else {
-            t.update(txn.copy(reviewReason = null, linkType = "CONFIRMED_DISTINCT", updatedAt = now(), userEdited = true))
+            t.update(txn.copy(reviewReason = null, linkType = "CONFIRMED_DISTINCT", isLinkedDuplicate = false, updatedAt = now(), userEdited = true))
             audit(id, "KEPT_SEPARATE", "Confirmed as a separate transaction from #${txn.linkedId}")
         }
     }

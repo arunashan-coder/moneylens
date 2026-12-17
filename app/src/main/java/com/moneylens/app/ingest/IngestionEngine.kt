@@ -10,6 +10,8 @@ import com.moneylens.app.data.SourceMessageEntity
 import com.moneylens.app.data.SyncLogEntity
 import com.moneylens.app.data.TransactionEntity
 import com.moneylens.app.data.toView
+import com.moneylens.app.data.toState
+import com.moneylens.app.data.withState
 import com.moneylens.core.AccountType
 import com.moneylens.core.Categories
 import com.moneylens.core.Classifier
@@ -18,6 +20,7 @@ import com.moneylens.core.EventType
 import com.moneylens.core.MessageKind
 import com.moneylens.core.Merchants
 import com.moneylens.core.ParsedTransaction
+import com.moneylens.core.ReconcileEffects
 import com.moneylens.core.ParserRegistry
 import com.moneylens.core.RawSms
 import com.moneylens.core.Reconciler
@@ -80,12 +83,16 @@ class IngestionEngine(private val db: AppDatabase, private val prefs: Prefs) {
         log: Boolean = true,
     ): Stats = mutex.withLock {
         val stats = Stats()
-        val classifier = classifier()
+        var classifier = classifier()
+        var knownAccounts = db.accounts().all().size
         val keepText = prefs.snapshot().keepSmsText
         for (sms in messages) {
             stats.scanned++
             try {
                 val created = processOne(sms, origin, classifier, keepText, stats)
+                // A newly found account or card changes what counts as "your own": refresh the classifier.
+                val nowAccounts = db.accounts().all().size
+                if (nowAccounts != knownAccounts) { knownAccounts = nowAccounts; classifier = classifier() }
                 if (created != null) onNewTransaction?.invoke(created)
             } catch (e: Exception) {
                 stats.failed++
@@ -176,60 +183,29 @@ class IngestionEngine(private val db: AppDatabase, private val prefs: Prefs) {
             val other = decision.otherId?.let { id -> candidates.firstOrNull { it.id == id } }
             val note = "Reconciliation: ${decision.explanation}"
 
-            when (decision.level) {
-                Reconciler.Level.SAME_EVENT -> {
-                    // Attach this message to the existing transaction; fill gaps without overwriting user edits.
-                    if (other != null) {
-                        val enriched = other.copy(
-                            merchantRaw = other.merchantRaw ?: parsed.merchantRaw,
-                            merchantKey = other.merchantKey ?: merchantKey,
-                            merchantName = if (other.userEdited) other.merchantName else (other.merchantName ?: txn.merchantName),
-                            upiId = other.upiId ?: parsed.upiId,
-                            explanation = other.explanation + "\nAlso reported by ${parsed.senderId}",
-                            updatedAt = now,
-                        )
-                        db.transactions().update(enriched)
-                        db.sources().insert(source(MessageKind.TRANSACTION, "LINKED", sms.body, hash, sms.sender, other.id, decision.explanation))
-                        audit(other.id, "LINKED_SOURCE", decision.explanation)
-                        stats.linked++
-                    }
-                    return@withTransaction null
+            if (decision.level == Reconciler.Level.SAME_EVENT) {
+                // Attach this message to the existing transaction; fill gaps without overwriting user edits.
+                if (other != null) {
+                    val enriched = other.copy(
+                        merchantRaw = other.merchantRaw ?: parsed.merchantRaw,
+                        merchantKey = other.merchantKey ?: merchantKey,
+                        merchantName = if (other.userEdited) other.merchantName else (other.merchantName ?: txn.merchantName),
+                        upiId = other.upiId ?: parsed.upiId,
+                        explanation = other.explanation + "\nAlso reported by ${parsed.senderId}",
+                        updatedAt = now,
+                    )
+                    db.transactions().update(enriched)
+                    db.sources().insert(source(MessageKind.TRANSACTION, "LINKED", sms.body, hash, sms.sender, other.id, decision.explanation))
+                    audit(other.id, "LINKED_SOURCE", decision.explanation)
+                    stats.linked++
                 }
-                Reconciler.Level.PROBABLE_DUPLICATE -> {
-                    txn = txn.copy(reviewReason = ReviewReason.PROBABLE_DUPLICATE, linkedId = decision.otherId, linkType = "PROBABLE_DUPLICATE",
-                        explanation = txn.explanation + "\n" + note)
-                }
-                Reconciler.Level.TRANSFER_PAIR -> {
-                    if (decision.confidence >= 85 && other != null) {
-                        txn = txn.copy(eventType = EventType.INTERNAL_TRANSFER.name, categoryId = "transfers.own", linkedId = other.id,
-                            linkType = "TRANSFER_PAIR", explanation = txn.explanation + "\n" + note)
-                        if (!other.userEdited) db.transactions().update(other.copy(eventType = EventType.INTERNAL_TRANSFER.name,
-                            categoryId = "transfers.own", reviewReason = null, updatedAt = now, explanation = other.explanation + "\n" + note))
-                    } else {
-                        txn = txn.copy(reviewReason = ReviewReason.TRANSFER_SUGGESTED, linkedId = decision.otherId, linkType = "TRANSFER_PAIR",
-                            explanation = txn.explanation + "\n" + note)
-                    }
-                }
-                Reconciler.Level.CARD_SETTLEMENT_PAIR -> if (other != null) {
-                    // Count the settlement once: the card-side confirmation is linked to the bank debit,
-                    // and the bank debit is labelled a card bill payment (not spending).
-                    if (parsed.direction == Direction.CREDIT) {
-                        txn = txn.copy(isLinkedDuplicate = true, linkedId = other.id, linkType = "CARD_SETTLEMENT_PAIR", explanation = txn.explanation + "\n" + note)
-                        if (!other.userEdited) db.transactions().update(other.copy(eventType = EventType.CARD_SETTLEMENT.name,
-                            categoryId = "transfers.card_settlement", reviewReason = null, updatedAt = now,
-                            explanation = other.explanation + "\n" + note))
-                    } else {
-                        txn = txn.copy(eventType = EventType.CARD_SETTLEMENT.name, categoryId = "transfers.card_settlement",
-                            linkType = "CARD_SETTLEMENT_PAIR", explanation = txn.explanation + "\n" + note)
-                    }
-                }
-                Reconciler.Level.REFUND_OF -> if (other != null) {
-                    txn = txn.copy(linkedId = other.id, linkType = "REFUND_OF",
-                        categoryId = if (other.categoryId != Categories.UNCATEGORISED) other.categoryId else txn.categoryId,
-                        explanation = txn.explanation + "\n" + note)
-                }
-                Reconciler.Level.NEW -> Unit
+                return@withTransaction null
             }
+            // Shared with LedgerSimulator: the same rules decide what each match does.
+            val outcome = ReconcileEffects.apply(decision, txn.toState(), parsed.direction, other?.toState())
+            txn = txn.withState(outcome.candidate)
+            val otherAfter = outcome.other
+            if (other != null && otherAfter != null) db.transactions().update(other.withState(otherAfter).copy(updatedAt = now))
             // Unverifiable alerts are kept for you to see but NOT counted until you confirm them.
             val unverifiable = parsed.institution == null && parsed.accountMask == null && parsed.reference == null
             if (!parsed.senderTrusted || (unverifiable && parsed.direction == Direction.CREDIT)) {
@@ -237,22 +213,12 @@ class IngestionEngine(private val db: AppDatabase, private val prefs: Prefs) {
                     explanation = txn.explanation + "\nNot counted in totals until you confirm it: " +
                         (if (!parsed.senderTrusted) "sent from a phone number, not a bank" else "no bank, account number or reference could be identified"))
             }
-            if (txn.reviewReason == null) {
-                txn = txn.copy(reviewReason = when {
-                    !parsed.senderTrusted -> ReviewReason.UNTRUSTED_SENDER
-                    txn.categoryId == Categories.UNCATEGORISED && txn.eventType == EventType.EXPENSE.name -> ReviewReason.UNCATEGORISED
-                    c.needsReview || c.confidence < 60 -> ReviewReason.LOW_CONFIDENCE
-                    else -> null
-                })
-            }
+            if (!txn.isLinkedDuplicate || txn.reviewReason != null) txn = txn.copy(reviewReason = ReconcileEffects.reviewFlag(txn.reviewReason, parsed.senderTrusted,
+                txn.categoryId, EventType.valueOf(txn.eventType), c.needsReview, c.confidence))
             if (txn.reviewReason != null) stats.flagged++
             val id = db.transactions().insert(txn)
-            if (decision.level == Reconciler.Level.CARD_SETTLEMENT_PAIR && parsed.direction == Direction.DEBIT && other != null) {
-                db.transactions().update(other.copy(isLinkedDuplicate = true, linkedId = id, linkType = "CARD_SETTLEMENT_PAIR", updatedAt = now,
-                    explanation = other.explanation + "\n" + note))
-            }
-            if (decision.level == Reconciler.Level.TRANSFER_PAIR && decision.confidence >= 85 && other != null && !other.userEdited) {
-                db.transactions().get(other.id)?.let { db.transactions().update(it.copy(linkedId = id, linkType = "TRANSFER_PAIR")) }
+            if (outcome.linkOtherToNew && other != null) {
+                db.transactions().get(other.id)?.let { db.transactions().update(it.copy(linkedId = id, updatedAt = now)) }
             }
             db.sources().insert(source(MessageKind.TRANSACTION, "PARSED", sms.body, hash, sms.sender, id))
             audit(id, "CREATED", "From ${parsed.senderId} via ${origin.lowercase()}; ${c.eventType.label}, ${Categories.name(txn.categoryId)}, confidence ${c.confidence}%")
@@ -320,3 +286,4 @@ object Redactor {
         return before.contains("ref") || before.contains("upi") || before.contains("utr") || before.contains("rrn") || before.contains("/")
     }
 }
+

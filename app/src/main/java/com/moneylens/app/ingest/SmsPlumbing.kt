@@ -145,7 +145,7 @@ object Sync {
     const val IMPORT = "history-import"
     const val RECHECK = "recheck"
     /** Increase when classification rules change in a way existing data should be re-checked for. */
-    const val RECHECK_VERSION = 2
+    const val RECHECK_VERSION = 3
 
     fun recheck(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(RECHECK, ExistingWorkPolicy.REPLACE,

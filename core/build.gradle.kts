@@ -26,3 +26,12 @@ tasks.register<JavaExec>("parserLab") {
     mainClass.set("com.moneylens.core.lab.ParserLabCli")
     workingDir = rootProject.projectDir
 }
+
+// Ledger validation: synthetic history with ground truth, 0.11.25 rules vs current rules.
+tasks.register<JavaExec>("ledgerReport") {
+    group = "verification"
+    description = "Writes core/build/reports/ledger/ledger-validation.md"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("com.moneylens.core.lab.LedgerReportCli")
+    workingDir = rootProject.projectDir
+}

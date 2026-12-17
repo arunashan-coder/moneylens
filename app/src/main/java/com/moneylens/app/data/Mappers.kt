@@ -73,3 +73,13 @@ object DataEvents {
     val tick = kotlinx.coroutines.flow.MutableStateFlow(0L)
     fun bump() { tick.value = System.nanoTime() }
 }
+
+fun TransactionEntity.toState() = com.moneylens.core.ReconcileEffects.State(
+    eventType = runCatching { com.moneylens.core.EventType.valueOf(eventType) }.getOrDefault(com.moneylens.core.EventType.EXPENSE), categoryId = categoryId,
+    reviewReason = reviewReason, linkedId = linkedId, linkType = linkType, isLinkedDuplicate = isLinkedDuplicate, userEdited = userEdited,
+)
+
+fun TransactionEntity.withState(s: com.moneylens.core.ReconcileEffects.State) = copy(
+    eventType = s.eventType.name, categoryId = s.categoryId, reviewReason = s.reviewReason, linkedId = s.linkedId, linkType = s.linkType,
+    isLinkedDuplicate = s.isLinkedDuplicate, explanation = if (s.note != null && !explanation.endsWith(s.note)) explanation + "\n" + s.note else explanation,
+)

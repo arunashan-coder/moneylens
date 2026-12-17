@@ -56,6 +56,15 @@ object Institutions {
      * Interprets a sender address. Phone numbers are untrusted: bank alerts arrive from
      * alphanumeric DLT headers, so a "bank" message from a mobile number may be spoofed.
      */
+    /** Kind of a known institution by its display name (null if unknown). */
+    fun kindOf(name: String?): Institution.Kind? = if (name == null) null else all.firstOrNull { it.name.equals(name, ignoreCase = true) }?.kind
+
+    /**
+     * Institutions whose alerts usually CONFIRM a payment that your bank or card also reports
+     * (fund houses and registrars, brokers, insurers, lenders acknowledging an EMI).
+     */
+    fun isConfirmationSource(name: String?): Boolean = kindOf(name) in setOf(Institution.Kind.AMC, Institution.Kind.BROKER, Institution.Kind.INSURER, Institution.Kind.NBFC)
+
     fun identify(sender: String, body: String): SenderInfo {
         val s = sender.trim()
         if (phoneLike.matches(s.replace(" ", ""))) {

@@ -25,7 +25,21 @@ object Reconciler {
         val isLinkedDuplicate: Boolean = false,
     )
 
-    enum class Level { NEW, SAME_EVENT, PROBABLE_DUPLICATE, TRANSFER_PAIR, CARD_SETTLEMENT_PAIR, REFUND_OF }
+    enum class Level { NEW, SAME_EVENT, PROBABLE_DUPLICATE, TRANSFER_PAIR, CARD_SETTLEMENT_PAIR, REFUND_OF, CONFIRMATION_OF, CONFIRMED_BY }
+
+    /**
+     * Reconciliation policy switches. Defaults are the current rules; [V25] reproduces version 0.11.25
+     * so the two can be compared on the same data (see LedgerSimulator and the ledger validation report).
+     */
+    data class Policy(
+        /** Link fund-house / broker / insurer / lender confirmations to the bank or card movement they confirm. */
+        val confirmationPairs: Boolean = true,
+        /** Count strong probable duplicates (confidence ≥ 60) once until the user decides; flagged and reversible. */
+        val provisionalSingleCount: Boolean = true,
+    ) { companion object { val CURRENT = Policy(); val V25 = Policy(confirmationPairs = false, provisionalSingleCount = false) } }
+
+    /** Confidence at or above which a probable duplicate is counted once until the user decides. */
+    const val SINGLE_COUNT_CONFIDENCE = 60
 
     data class Decision(val level: Level, val otherId: Long?, val explanation: String, val confidence: Int)
 
@@ -61,7 +75,7 @@ object Reconciler {
         return ta.intersect(tb).isNotEmpty()
     }
 
-    fun decide(candidate: TxnView, existing: List<TxnView>): Decision {
+    fun decide(candidate: TxnView, existing: List<TxnView>, policy: Policy = Policy.CURRENT): Decision {
         val pool = existing.filter { it.id != candidate.id && !it.isLinkedDuplicate && it.currency == candidate.currency }
 
         // Level 2: same reference number and amount => same financial event reported twice.
@@ -97,6 +111,24 @@ object Reconciler {
                 .minByOrNull { abs(it.txnTime - candidate.txnTime) }?.let { o ->
                     return Decision(Level.CARD_SETTLEMENT_PAIR, o.id, "Matches a credit card payment confirmation for the same amount: this is a card bill payment, not spending", 85)
                 }
+        }
+
+        // Confirmation pairs: a fund house, broker, insurer or lender confirming a payment that the bank or card
+        // also reported. Same amount, same direction, within 3 days, and exactly one side is a confirmation source.
+        if (policy.confirmationPairs) {
+            fun movement(v: TxnView) = !Institutions.isConfirmationSource(v.institution) && (v.accountMask != null || v.institution != null)
+            val candIsConf = Institutions.isConfirmationSource(candidate.institution)
+            val match = sameAmount.filter { o ->
+                o.direction == candidate.direction && abs(o.txnTime - candidate.txnTime) <= 3 * DAY &&
+                    o.eventType !in setOf(EventType.INTERNAL_TRANSFER, EventType.CARD_SETTLEMENT, EventType.CASH_WITHDRAWAL) &&
+                    if (candIsConf) movement(o) else (movement(candidate) && Institutions.isConfirmationSource(o.institution))
+            }.minByOrNull { abs(it.txnTime - candidate.txnTime) }
+            if (match != null) {
+                return if (candIsConf) Decision(Level.CONFIRMATION_OF, match.id,
+                    "${candidate.institution} confirmed a payment your bank or card already reported: counted once, as ${candidate.eventType.label.lowercase()}", 85)
+                else Decision(Level.CONFIRMED_BY, match.id,
+                    "Matches a confirmation from ${match.institution} for the same amount: counted once, as ${match.eventType.label.lowercase()}", 85)
+            }
         }
 
         // Refund: credit that matches an earlier debit at the same merchant within 60 days.

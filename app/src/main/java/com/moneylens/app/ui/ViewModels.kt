@@ -134,6 +134,8 @@ data class TxnListState(
     val custom: List<CustomCategoryEntity> = emptyList(),
     val interpretation: List<String> = emptyList(),
     val loading: Boolean = true,
+    /** Same definitions as Home (Ledger.Summary) over the listed transactions. */
+    val summary: Ledger.Summary? = null,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -160,7 +162,7 @@ class TransactionsViewModel @Inject constructor(val repo: FinanceRepository, han
                 }
                 val total = out.filter { !it.isLinkedDuplicate && !it.excluded && it.currency == "INR" }
                     .sumOf { if (it.direction == "DEBIT") it.amountMinor else -it.amountMinor }
-                TxnListState(out, total, custom, parsed?.interpretation ?: emptyList(), loading = false)
+                TxnListState(out, total, custom, parsed?.interpretation ?: emptyList(), loading = false, summary = Ledger.summarize(out.map { it.toLedger() }))
             }
         }.stateIn(this, TxnListState())
 
@@ -378,7 +380,9 @@ class AssistantViewModel @Inject constructor(val repo: FinanceRepository) : View
                 "Top merchants by amount ($label):\n" + top.mapIndexed { i, (k, v) -> "${i + 1}. $k: ${Money.format(v)}" }.joinToString("\n")
             return Answer(question, text, q.interpretation, rows.sortedByDescending { it.amountMinor }.take(20), null)
         }
-        val total = rows.sumOf { if (it.direction == "DEBIT") it.amountMinor else -it.amountMinor }.let { if (q.direction == Direction.CREDIT || rows.all { r -> r.direction == "CREDIT" }) -it else it }
+        // "Spend" questions use exactly Home's definition: purchases + insurance − refunds (Ledger.netExpenseMinor).
+        val total = if (isSpendQuery(q)) Ledger.summarize(rows.map { it.toLedger() }).netExpenseMinor
+            else rows.sumOf { if (it.direction == "DEBIT") it.amountMinor else -it.amountMinor }.let { if (q.direction == Direction.CREDIT || rows.all { r -> r.direction == "CREDIT" }) -it else it }
         val text = if (rows.isEmpty()) "I found no matching transactions for $label. If you expected some, check Sync health or the category used."
         else "${Money.format(kotlin.math.abs(total))} across ${rows.size} transaction${if (rows.size == 1) "" else "s"} ($label)." +
             "\nLargest: ${rows.maxByOrNull { it.amountMinor }?.let { "${it.displayName()} ${Money.format(it.amountMinor)}" }}" +
@@ -388,14 +392,24 @@ class AssistantViewModel @Inject constructor(val repo: FinanceRepository) : View
         return Answer(question, text, q.interpretation, rows.sortedByDescending { it.txnTime }.take(50), total, breakdown, rows.size)
     }
 
+    private fun isSpendQuery(q: QueryParser.Query) = q.eventTypes.isEmpty() && q.direction == Direction.DEBIT
+
+    /** For tests: the answer for a question, computed exactly as the Ask screen does. */
+    suspend fun answerForTest(question: String): Answer = answer(question)
+
     private fun matches(t: TransactionEntity, q: QueryParser.Query): Boolean {
         if (t.isLinkedDuplicate || t.excluded || t.currency != "INR") return false
         if (q.categoryPrefixes.isNotEmpty() && q.categoryPrefixes.none { t.categoryId == it || t.categoryId.startsWith("$it.") }) return false
         if (q.eventTypes.isNotEmpty() && t.event() !in q.eventTypes) return false
-        if (q.eventTypes.isEmpty() && q.direction == Direction.DEBIT &&
-            t.event() !in setOf(EventType.EXPENSE, EventType.INSURANCE, EventType.PEOPLE_TRANSFER)) return false
+        val spend = isSpendQuery(q)
+        if (spend) {
+            // Spending = purchases and insurance (money out) net of refunds (money back), as on Home.
+            val ev = t.event()
+            val ok = (t.direction == "DEBIT" && ev in setOf(EventType.EXPENSE, EventType.INSURANCE)) || ev == EventType.REFUND
+            if (!ok) return false
+        }
         val dir = q.direction; val min = q.minMinor; val max = q.maxMinor; val mc = q.merchantContains
-        if (dir != null && t.direction != dir.name) return false
+        if (!spend && dir != null && t.direction != dir.name) return false
         if (min != null && t.amountMinor < min) return false
         if (max != null && t.amountMinor > max) return false
         if (mc != null && listOfNotNull(t.displayName(), t.merchantRaw, t.upiId).none { it.contains(mc, true) }) return false

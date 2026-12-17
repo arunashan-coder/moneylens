@@ -32,6 +32,8 @@ jobs:
         if: always()
         run: |
           cat core/build/reports/parser/parser-metrics.md || true
+          echo "---- ledger validation ----"
+          cat core/build/reports/ledger/ledger-validation.md || true
           echo "---- baseline candidate ----"
           cat core/build/reports/parser/baseline-candidate.txt || true
 

@@ -102,7 +102,7 @@ fun TransactionsScreen(open: (String) -> Unit, twoPane: Boolean, vm: Transaction
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
                 item {
                     Column(Modifier.padding(horizontal = Space.screen).padding(top = 8.dp)) {
-                        ScreenHeader("Transactions", if (st.loading) "Loading…" else "${st.items.size} transactions · net ${money(st.totalMinor)} out") {
+                        ScreenHeader("Transactions", if (st.loading) "Loading…" else "${st.items.size} transactions · spending ${money(st.summary?.netExpenseMinor ?: 0)} · income ${money(st.summary?.incomeMinor ?: 0)}") {
                             CircleIconButton(MLIcons.tune, "Filters and sort", dot = if (filter != TxnFilter.ALL || sort != TxnSort.NEWEST) fin.brand else null) { sheet = true }
                         }
                         MLSearchField(query, { vm.query.value = it }, "Merchant, amount, reference or a question", Modifier.padding(top = 12.dp))
