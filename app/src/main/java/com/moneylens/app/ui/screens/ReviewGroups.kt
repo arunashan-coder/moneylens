@@ -130,10 +130,10 @@ private fun GroupCard(g: BulkReview.Group, vm: ReviewViewModel) {
             }
         }
     }
-    if (picking) CategoryPicker(Categories.all, onDismiss = { picking = false }) { cat ->
+    if (picking) CategoryPicker(Categories.all, onDismiss = { picking = false }, onPick = { cat ->
         picking = false
         vm.applyGroup(g, cat, null, remember)
-    }
+    })
 }
 
 /** Bottom bar after a bulk action, with Undo. */

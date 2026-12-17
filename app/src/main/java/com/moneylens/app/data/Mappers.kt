@@ -79,7 +79,7 @@ fun TransactionEntity.toState() = com.moneylens.core.ReconcileEffects.State(
     reviewReason = reviewReason, linkedId = linkedId, linkType = linkType, isLinkedDuplicate = isLinkedDuplicate, userEdited = userEdited,
 )
 
-fun TransactionEntity.withState(s: com.moneylens.core.ReconcileEffects.State) = copy(
+fun TransactionEntity.withState(s: com.moneylens.core.ReconcileEffects.State): TransactionEntity { val note = s.note; return copy(
     eventType = s.eventType.name, categoryId = s.categoryId, reviewReason = s.reviewReason, linkedId = s.linkedId, linkType = s.linkType,
-    isLinkedDuplicate = s.isLinkedDuplicate, explanation = if (s.note != null && !explanation.endsWith(s.note)) explanation + "\n" + s.note else explanation,
-)
+    isLinkedDuplicate = s.isLinkedDuplicate, explanation = if (note != null && !explanation.endsWith(note)) explanation + "\n" + note else explanation,
+) }

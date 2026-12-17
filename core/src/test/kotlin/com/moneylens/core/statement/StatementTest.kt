@@ -4,11 +4,10 @@ import java.io.ByteArrayOutputStream
 import java.time.LocalDate
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
 
 /** All statement content below is invented. */
 class StatementTest {
@@ -24,7 +23,7 @@ class StatementTest {
 
     @Test fun csvHeaderIsFoundBelowBankPreamble() {
         val rows = StatementReader.read(hdfcStyle.toByteArray(), "stmt.csv")
-        val m = assertNotNull(StatementParser.detect(rows))
+        val m = StatementParser.detect(rows)!!
         assertEquals(2, m.headerRow)
         val p = StatementParser.parse(rows, m)
         assertEquals(4, p.lines.size)
@@ -38,7 +37,7 @@ class StatementTest {
         val rows = StatementReader.readCsv(hdfcStyle)
         val p = StatementParser.parse(rows, StatementParser.detect(rows)!!)
         val ok = StatementParser.checkBalances(p)
-        assertTrue(ok.ok, "breaks: ${ok.breaks}")
+        assertTrue("breaks: ${ok.breaks}", ok.ok)
         assertEquals(5_000_000L, ok.opening)
         val gap = p.copy(lines = p.lines.filterIndexed { i, _ -> i != 2 })
         assertEquals(1, StatementParser.checkBalances(gap).breaks.size)
@@ -84,8 +83,8 @@ class StatementTest {
     }
 
     @Test fun pdfAndOldExcelAreRejectedWithGuidance() {
-        assertFailsWith<StatementReader.Unsupported> { StatementReader.read("%PDF-1.7".toByteArray(), "a.pdf") }
-        assertFailsWith<StatementReader.Unsupported> { StatementReader.read(byteArrayOf(1, 2, 3), "a.xls") }
+        assertThrows(StatementReader.Unsupported::class.java) { StatementReader.read("%PDF-1.7".toByteArray(), "a.pdf") }
+        assertThrows(StatementReader.Unsupported::class.java) { StatementReader.read(byteArrayOf(1, 2, 3), "a.xls") }
     }
 
     private fun line(i: Int, d: Int, amt: Long, debit: Boolean, desc: String, ref: String? = null) =
