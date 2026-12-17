@@ -79,6 +79,7 @@ import com.moneylens.app.ui.theme.Space
 import com.moneylens.core.DateParsing
 import java.time.LocalTime
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(open: (String) -> Unit, wide: Boolean = false, vm: HomeViewModel = hiltViewModel()) {
     val ctx = LocalContext.current

@@ -1,6 +1,7 @@
 package com.moneylens.app.ui
 
 import android.os.Bundle
+import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -129,7 +130,7 @@ class MainActivity : FragmentActivity() {
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
         // System splash: brand mark on midnight, held only until settings are loaded (a few frames).
-        val splash = androidx.core.splashscreen.SplashScreen.installSplashScreen(this)
+        val splash = installSplashScreen()
         splash.setKeepOnScreenCondition { vm.settings.value == null }
         super.onCreate(savedInstanceState)
         // Secure by default from the very first frame: no screenshots, no Recents thumbnail, no tapjacking.
