@@ -106,6 +106,7 @@ dependencies {
     implementation(libs.biometric)
     implementation(libs.coroutines.android)
 
+    implementation("androidx.core:core-splashscreen:1.0.1")
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)

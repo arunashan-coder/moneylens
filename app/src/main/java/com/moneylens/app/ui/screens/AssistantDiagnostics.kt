@@ -53,56 +53,6 @@ import com.moneylens.app.ui.components.fmtDateTime
 import com.moneylens.app.ui.theme.LocalFin
 import com.moneylens.core.Categories
 
-private val examples = listOf(
-    "How much did I spend on fuel in the last six months?",
-    "Show all transactions above ₹25,000",
-    "How much did I transfer to my family this year?",
-    "List all payments made to LIC",
-    "Compare November and December expenses",
-    "Which merchants received the most money this year?",
-    "How much did I invest this financial year?",
-    "Show all weekend restaurant expenditure",
-)
-
-// ============================================================ Ask (on-device query engine)
-@Composable
-fun AssistantScreen(open: (String) -> Unit, vm: AssistantViewModel = hiltViewModel()) {
-    val answers by vm.answers.collectAsStateWithLifecycle()
-    val busy by vm.busy.collectAsStateWithLifecycle()
-    var text by rememberSaveable { mutableStateOf("") }
-    val fin = LocalFin.current
-    Column(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 16.dp)) {
-        Text("Ask about your money", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp))
-        Text("Runs entirely on this phone. Your question is turned into a precise query and every total is calculated from your recorded transactions. Nothing is sent anywhere.",
-            style = MaterialTheme.typography.bodySmall, color = fin.muted)
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 8.dp)) {
-            OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("e.g. petrol in the last 6 months") }, singleLine = true)
-            IconButton(onClick = { vm.ask(text); text = "" }, enabled = text.isNotBlank() && !busy) { Icon(Icons.Default.Send, "Ask") }
-        }
-        if (busy) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
-        LazyColumn(contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (answers.isEmpty()) {
-                item { Text("Try one of these:", style = MaterialTheme.typography.labelLarge) }
-                items(examples) { ex -> AssistChip(onClick = { vm.ask(ex) }, label = { Text(ex) }) }
-            }
-            answers.forEach { a ->
-                item {
-                    AppCard(Modifier.fillMaxWidth()) {
-                        Column(Modifier.padding(14.dp)) {
-                            Text(a.question, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                            Spacer(Modifier.height(6.dp))
-                            Text(a.text, style = MaterialTheme.typography.bodyLarge)
-                            Text("How I read it: " + a.interpretation.joinToString("; "), style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(top = 6.dp))
-                            if (a.evidence.isNotEmpty()) Text("Supporting transactions (${a.evidence.size} shown):", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(top = 8.dp))
-                        }
-                        Column { a.evidence.take(12).forEach { t -> TxnRow(t, Categories.name(t.categoryId)) { open(Routes.detail(t.id)) } } }
-                    }
-                }
-            }
-        }
-    }
-}
-
 // ============================================================ Sync diagnostics / system health
 @Composable
 fun DiagnosticsScreen(back: () -> Unit, open: (String) -> Unit, vm: DiagnosticsViewModel = hiltViewModel()) {

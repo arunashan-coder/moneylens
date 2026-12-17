@@ -1,6 +1,9 @@
 package com.moneylens.app.security
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -43,17 +46,28 @@ import kotlinx.coroutines.launch
 /** Shown whenever the app is locked. Contains no financial information. */
 @Composable
 fun LockScreen(auth: AuthController, pinConfigured: Boolean) {
-    Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(Icons.Default.Lock, null, tint = MaterialTheme.colorScheme.primary)
-        Spacer(Modifier.height(12.dp))
-        Text("MoneyLens is locked", style = MaterialTheme.typography.titleLarge)
-        auth.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 8.dp)) }
-        Spacer(Modifier.height(20.dp))
-        if (auth.systemUsable() || auth.deviceSecure()) Button(onClick = { auth.unlockApp() }) { Text("Unlock") }
-        if (pinConfigured) TextButton(onClick = { auth.askPin("Unlock MoneyLens") { r -> AppLock.unlock(r); auth.status = if (r is AuthResult.Success) null else auth.describe(r) } }) { Text("Use app PIN") }
-        if (!pinConfigured && !auth.systemUsable() && !auth.deviceSecure()) {
-            Text("No screen lock or app PIN is available on this phone. Set a screen lock in Android Settings, then return. Your data stays encrypted and locked.",
-                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 12.dp))
+    val fin = com.moneylens.app.ui.theme.LocalFin.current
+    androidx.compose.foundation.layout.Box(Modifier.fillMaxSize().background(
+        androidx.compose.ui.graphics.Brush.radialGradient(listOf(fin.brand.copy(alpha = 0.14f), MaterialTheme.colorScheme.background), radius = 1300f))) {
+        Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            com.moneylens.app.ui.components.BrandMark(Modifier.size(96.dp))
+            Spacer(Modifier.height(24.dp))
+            Text("MoneyLens is locked", style = MaterialTheme.typography.headlineMedium)
+            Text("Your financial data is encrypted on this phone.", style = MaterialTheme.typography.bodyMedium, color = fin.muted, modifier = Modifier.padding(top = 6.dp))
+            auth.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = fin.warning, modifier = Modifier.padding(top = 12.dp)) }
+            Spacer(Modifier.height(32.dp))
+            if (auth.systemUsable() || auth.deviceSecure())
+                com.moneylens.app.ui.components.PrimaryButton("Unlock", Modifier.fillMaxWidth().widthIn(max = 420.dp), icon = com.moneylens.app.ui.theme.MLIcons.fingerprint) { auth.unlockApp() }
+            if (pinConfigured) {
+                Spacer(Modifier.height(12.dp))
+                com.moneylens.app.ui.components.SecondaryButton("Use app PIN", Modifier.fillMaxWidth().widthIn(max = 420.dp), icon = com.moneylens.app.ui.theme.MLIcons.lock) {
+                    auth.askPin("Unlock MoneyLens") { r -> AppLock.unlock(r); auth.status = if (r is AuthResult.Success) null else auth.describe(r) }
+                }
+            }
+            if (!pinConfigured && !auth.systemUsable() && !auth.deviceSecure()) {
+                Text("No screen lock or app PIN is available on this phone. Set a screen lock in Android Settings, then return. Your data stays encrypted and locked.",
+                    style = MaterialTheme.typography.bodySmall, color = fin.muted, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 12.dp))
+            }
         }
     }
 }

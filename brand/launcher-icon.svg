@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512"><defs>
+<linearGradient id="ringGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#14B892"/><stop offset="1" stop-color="#4BE8BC"/></linearGradient>
+<linearGradient id="sparkGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#A99BFF"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0F1C2E"/><stop offset="1" stop-color="#0A1120"/></linearGradient>
+</defs><rect width="512" height="512" rx="112" fill="url(#bg)"/><path d="M345.42,226.23 A108.00,108.00 0 1,1 252.89,148.59" fill="none" stroke="url(#ringGrad)" stroke-width="32.40" stroke-linecap="round"/>
+<path d="M184.00,277.60 A14.40,14.40 0 0,1 212.80,277.60 L212.80,299.20 L184.00,299.20 Z" fill="#4BE8BC"/>
+<path d="M227.20,252.40 A14.40,14.40 0 0,1 256.00,252.40 L256.00,299.20 L227.20,299.20 Z" fill="#4BE8BC"/>
+<path d="M270.40,223.60 A14.40,14.40 0 0,1 299.20,223.60 L299.20,299.20 L270.40,299.20 Z" fill="#4BE8BC"/>
+<path d="M353.20,88.60 Q361.30,125.50 398.20,133.60 Q361.30,141.70 353.20,178.60 Q345.10,141.70 308.20,133.60 Q345.10,125.50 353.20,88.60 Z" fill="url(#sparkGrad)"/></svg>

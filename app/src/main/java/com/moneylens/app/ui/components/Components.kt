@@ -2,6 +2,7 @@ package com.moneylens.app.ui.components
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -47,6 +48,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.dp
 import com.moneylens.app.data.ReviewReason
 import com.moneylens.app.data.TransactionEntity
@@ -104,31 +107,28 @@ val palette = listOf(
 )
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
-    Row(modifier.fillMaxWidth().padding(top = 18.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text.uppercase(), style = MaterialTheme.typography.labelSmall, color = LocalFin.current.muted, modifier = Modifier.weight(1f))
-        if (action != null && onAction != null) TextButton(onClick = onAction) { Text(action) }
-    }
-}
+fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) =
+    SectionHeader(text, modifier, action, onAction)
 
 @Composable
 fun AppCard(modifier: Modifier = Modifier, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(20.dp)
-    val colors = CardDefaults.cardColors(containerColor = LocalFin.current.card)
-    if (onClick != null) Card(onClick = onClick, modifier = modifier, shape = shape, colors = colors) { content() }
-    else Card(modifier = modifier, shape = shape, colors = colors) { content() }
+    val fin = LocalFin.current
+    val shape = RoundedCornerShape(24.dp)
+    var m = modifier.clip(shape).background(fin.card).border(1.dp, fin.stroke, shape)
+    if (onClick != null) m = m.pressable(onClick = onClick)
+    Box(m) { content() }
 }
 
 @Composable
-fun StatTile(label: String, minor: Long?, color: Color, modifier: Modifier = Modifier, sub: String? = null, onClick: (() -> Unit)? = null) {
+fun StatTile(label: String, minor: Long?, color: Color, modifier: Modifier = Modifier, sub: String? = null, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: (() -> Unit)? = null) {
     AppCard(modifier, onClick) {
         Column(Modifier.padding(14.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-                Spacer(Modifier.width(6.dp))
+                if (icon != null) IconTile(icon, color, size = 30.dp, iconSize = 16.dp) else Box(Modifier.size(8.dp).clip(CircleShape).background(color))
+                Spacer(Modifier.width(8.dp))
                 Text(label, style = MaterialTheme.typography.labelMedium, color = LocalFin.current.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            Spacer(Modifier.height(6.dp))
+            Spacer(Modifier.height(8.dp))
             Text(if (minor == null) "-" else money(minor), style = MaterialTheme.typography.titleLarge.merge(NumberStyle), maxLines = 1)
             if (sub != null) Text(sub, style = MaterialTheme.typography.bodySmall, color = LocalFin.current.muted, maxLines = 2)
         }
@@ -136,41 +136,40 @@ fun StatTile(label: String, minor: Long?, color: Color, modifier: Modifier = Mod
 }
 
 @Composable
-fun Pill(text: String, color: Color) {
-    Surface(color = color.copy(alpha = 0.16f), shape = RoundedCornerShape(50)) {
-        Text(text, color = color, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp), maxLines = 1)
-    }
-}
+fun Pill(text: String, color: Color) = StatusPill(text, color)
 
+/** Transaction row: category avatar, name, category · date, signed amount and a type pill. */
 @Composable
 fun TxnRow(t: TransactionEntity, categoryName: String, onClick: () -> Unit) {
     val fin = LocalFin.current
+    val compact = com.moneylens.app.ui.theme.LocalCompact.current
     val ev = t.event()
     val sign = if (t.direction == "DEBIT") "−" else "+"
+    val dim = t.isLinkedDuplicate || t.excluded
     Row(
-        Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp),
+        Modifier.fillMaxWidth().pressable(haptic = false, onClick = onClick).padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 13.dp)
+            .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.size(40.dp).clip(CircleShape).background(eventColor(ev).copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
-            Text(t.displayName().take(1).uppercase(), color = eventColor(ev), fontWeight = FontWeight.Bold)
-        }
-        Spacer(Modifier.width(12.dp))
+        CategoryAvatar(t.categoryId, size = if (compact) 38.dp else 46.dp)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
-            Text(t.displayName(), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (t.isLinkedDuplicate || t.excluded) fin.muted else MaterialTheme.colorScheme.onSurface)
+            Text(t.displayName(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                color = if (dim) fin.muted else MaterialTheme.colorScheme.onSurface)
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("$categoryName · ${fmtDay(t.txnTime)}", style = MaterialTheme.typography.bodySmall, color = fin.muted, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (t.isDemo) Pill("DEMO", fin.warning)
-                if (t.reviewReason != null && !t.isLinkedDuplicate) Pill(ReviewReason.label(t.reviewReason), fin.warning)
-                if (t.isLinkedDuplicate) Pill("Merged", fin.muted)
-                if (t.excluded) Pill("Excluded", fin.muted)
+                if (t.isDemo) StatusPill("Demo", fin.warning)
+                if (t.reviewReason != null && !t.isLinkedDuplicate) StatusPill(ReviewReason.label(t.reviewReason), fin.warning)
+                if (t.isLinkedDuplicate) StatusPill("Merged", fin.muted)
+                if (t.excluded) StatusPill("Excluded", fin.muted)
             }
         }
-        Spacer(Modifier.width(8.dp))
+        Spacer(Modifier.width(10.dp))
         Column(horizontalAlignment = Alignment.End) {
             Text(sign + money(t.amountMinor, t.currency), style = MaterialTheme.typography.titleMedium.merge(NumberStyle),
-                color = if (t.direction == "DEBIT") MaterialTheme.colorScheme.onSurface else fin.income)
-            Text(ev.label, style = MaterialTheme.typography.labelSmall, color = eventColor(ev), maxLines = 1)
+                color = when { dim -> fin.muted; t.direction == "DEBIT" -> MaterialTheme.colorScheme.onSurface; else -> fin.income })
+            Spacer(Modifier.height(3.dp))
+            StatusPill(ev.label, eventColor(ev))
         }
     }
 }
@@ -180,20 +179,21 @@ fun PeriodChips(selected: Period, onSelect: (Period) -> Unit, options: List<Peri
     Period.THIS_MONTH, Period.LAST_MONTH, Period.THIS_WEEK, Period.TODAY, Period.LAST_3_MONTHS, Period.LAST_6_MONTHS,
     Period.FINANCIAL_YEAR, Period.PREVIOUS_FINANCIAL_YEAR, Period.CALENDAR_YEAR, Period.LIFETIME,
 )) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { p ->
-            FilterChip(selected = p == selected, onClick = { onSelect(p) }, label = { Text(p.label) })
-        }
+    Row(Modifier.horizontalScroll(rememberScrollState()).padding(vertical = 6.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        options.forEach { p -> MLChip(p.label, p == selected) { onSelect(p) } }
     }
 }
 
 data class Slice(val key: String, val label: String, val value: Long, val color: Color)
 
-/** Donut chart; tapping a segment calls [onSlice] for drill-down. */
+/** Donut chart with a sweep-in reveal; tapping a segment calls [onSlice] for drill-down. */
 @Composable
-fun Donut(slices: List<Slice>, modifier: Modifier = Modifier, onSlice: (Slice) -> Unit) {
+fun Donut(slices: List<Slice>, modifier: Modifier = Modifier, thickness: Float = 0.17f, onSlice: (Slice) -> Unit) {
     val total: Long = slices.sumOf { it.value }.coerceAtLeast(1L)
-    val track = MaterialTheme.colorScheme.surfaceVariant
+    val track = LocalFin.current.cardHigh
+    val reduced = reducedMotion()
+    val reveal = remember(slices.size) { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(slices.size) { if (!reduced) reveal.animateTo(1f, androidx.compose.animation.core.tween(900, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
     Canvas(modifier.pointerInput(slices) {
         detectTapGestures { p ->
             val c = Offset(size.width / 2f, size.height / 2f)
@@ -207,39 +207,51 @@ fun Donut(slices: List<Slice>, modifier: Modifier = Modifier, onSlice: (Slice) -
             }
         }
     }) {
-        val stroke = min(size.width, size.height) * 0.16f
+        val stroke = min(size.width, size.height) * thickness
         val d = min(size.width, size.height) - stroke
         val topLeft = Offset((size.width - d) / 2f, (size.height - d) / 2f)
         drawArc(track, 0f, 360f, false, topLeft, Size(d, d), style = Stroke(stroke))
         var start = -90f
+        val limit = 360f * reveal.value
         for (s in slices) {
             val sweep = 360f * s.value / total
-            drawArc(s.color, start + 0.8f, (sweep - 1.6f).coerceAtLeast(0.5f), false, topLeft, Size(d, d), style = Stroke(stroke))
+            val visible = (minOf(start + 90f + sweep, limit) - (start + 90f)).coerceAtLeast(0f)
+            if (visible > 0f) drawArc(s.color, start + 1f, (visible - 2f).coerceAtLeast(0.5f), false, topLeft, Size(d, d), style = Stroke(stroke))
             start += sweep
         }
     }
 }
 
-/** Paired bars (e.g. income vs spending per month). */
+/** Paired bars (e.g. income vs spending per bucket) that grow in. */
 @Composable
 fun PairBars(labels: List<String>, a: List<Long>, b: List<Long>, colorA: Color, colorB: Color, modifier: Modifier = Modifier, labelEvery: Int = 1, onBar: (Int) -> Unit = {}) {
     val max: Long = (a + b).maxOrNull()?.coerceAtLeast(1L) ?: 1L
+    val reduced = reducedMotion()
+    val grow = remember(labels) { androidx.compose.animation.core.Animatable(if (reduced) 1f else 0f) }
+    androidx.compose.runtime.LaunchedEffect(labels) { if (!reduced) grow.animateTo(1f, androidx.compose.animation.core.tween(800, easing = androidx.compose.animation.core.FastOutSlowInEasing)) }
+    val grid = LocalFin.current.stroke
     Column(modifier) {
-        Canvas(Modifier.fillMaxWidth().height(140.dp).pointerInput(labels) {
+        Canvas(Modifier.fillMaxWidth().height(160.dp).pointerInput(labels) {
             detectTapGestures { p -> val i = (p.x / (size.width / labels.size.coerceAtLeast(1))).toInt(); if (i in labels.indices) onBar(i) }
         }) {
+            for (g in 1..3) {
+                val y = size.height * g / 4f
+                drawLine(grid, Offset(0f, y), Offset(size.width, y), strokeWidth = 1f, pathEffect = androidx.compose.ui.graphics.PathEffect.dashPathEffect(floatArrayOf(6f, 8f)))
+            }
             val n = labels.size.coerceAtLeast(1)
             val slot = size.width / n
-            val bw = slot * 0.28f
+            val bw = (slot * 0.3f).coerceAtMost(28f)
             val n0 = minOf(labels.size, a.size, b.size)
             for (i in 0 until n0) {
-                val x = i * slot + slot * 0.18f
-                val ha = size.height * a[i] / max
-                val hb = size.height * b[i] / max
-                drawRoundRect(colorA, Offset(x, size.height - ha), Size(bw, ha), androidx.compose.ui.geometry.CornerRadius(6f, 6f))
-                drawRoundRect(colorB, Offset(x + bw + slot * 0.08f, size.height - hb), Size(bw, hb), androidx.compose.ui.geometry.CornerRadius(6f, 6f))
+                val cx = i * slot + slot / 2f
+                val ha = size.height * a[i] / max * grow.value
+                val hb = size.height * b[i] / max * grow.value
+                val r = androidx.compose.ui.geometry.CornerRadius(bw / 2f, bw / 2f)
+                if (ha > 0f) drawRoundRect(colorA, Offset(cx - bw - 1.5f, size.height - ha), Size(bw, ha), r)
+                if (hb > 0f) drawRoundRect(colorB, Offset(cx + 1.5f, size.height - hb), Size(bw, hb), r)
             }
         }
+        Spacer(Modifier.height(6.dp))
         Row(Modifier.fillMaxWidth()) {
             // With many bars (hours, dates) only every n-th label is shown; it may extend into the next empty cells.
             labels.forEachIndexed { i, l ->
@@ -251,11 +263,7 @@ fun PairBars(labels: List<String>, a: List<Long>, b: List<Long>, colorA: Color, 
 }
 
 @Composable
-fun ProgressBar(fraction: Float, color: Color, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)).background(MaterialTheme.colorScheme.surfaceVariant)) {
-        Box(Modifier.fillMaxWidth(fraction.coerceIn(0f, 1f)).height(6.dp).clip(RoundedCornerShape(3.dp)).background(color))
-    }
-}
+fun ProgressBar(fraction: Float, color: Color, modifier: Modifier = Modifier) = AnimatedBar(fraction, color, modifier, height = 6.dp)
 
 /** Hierarchical category picker with "new category" support. */
 @Composable

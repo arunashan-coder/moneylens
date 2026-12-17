@@ -1,7 +1,9 @@
 package com.moneylens.app.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -11,9 +13,20 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.moneylens.app.R
+
+/*
+ * MoneyLens design system ("Midnight Lens").
+ * Midnight navy base, one mint brand accent, lavender for intelligence/AI, and a fixed semantic palette
+ * for money: income green, spending coral, transfers blue, investments lavender, EMIs amber.
+ * The same semantic colours are used in every chart, pill and avatar so meaning never shifts between screens.
+ */
 
 @Immutable
 data class FinColors(
@@ -26,51 +39,146 @@ data class FinColors(
     val muted: Color,
     val card: Color,
     val cardHigh: Color,
+    val brand: Color,
+    val brandDeep: Color,
+    val lavender: Color,
+    val info: Color,
+    val stroke: Color,
+    val heroStart: Color,
+    val heroEnd: Color,
+    val glow: Color,
+    val canvasTop: Color,
+    val dark: Boolean,
 )
 
+object Palette {
+    val Midnight = Color(0xFF0A1120)
+    val Midnight2 = Color(0xFF0F1A2C)
+    val Surface = Color(0xFF131D30)
+    val SurfaceHigh = Color(0xFF1A2640)
+    val Stroke = Color(0xFF243250)
+    val Mint = Color(0xFF4BE8BC)
+    val Teal = Color(0xFF14B892)
+    val Lavender = Color(0xFFA99BFF)
+    val Ink = Color(0xFF0B1426)
+    val Cloud = Color(0xFFEEF2F8)
+    val Slate = Color(0xFF8C9AB3)
+}
+
 private val DarkFin = FinColors(
-    income = Color(0xFF3DD68C), expense = Color(0xFFFF7A6B), warning = Color(0xFFF5B83D), transfer = Color(0xFF8AB4F8),
-    investment = Color(0xFFB18CFF), debt = Color(0xFFFFA26B), muted = Color(0xFF98A2B3), card = Color(0xFF161B22), cardHigh = Color(0xFF1E2530),
+    income = Color(0xFF3DDC97), expense = Color(0xFFFF7A85), warning = Color(0xFFF7B955), transfer = Color(0xFF7AA7FF),
+    investment = Color(0xFFA99BFF), debt = Color(0xFFFFB86B), muted = Palette.Slate,
+    card = Palette.Surface, cardHigh = Palette.SurfaceHigh,
+    brand = Palette.Mint, brandDeep = Palette.Teal, lavender = Palette.Lavender, info = Color(0xFF6FD3F7),
+    stroke = Palette.Stroke, heroStart = Color(0xFF0F3B3A), heroEnd = Color(0xFF13203A), glow = Color(0x334BE8BC),
+    canvasTop = Color(0xFF0E1A2E), dark = true,
 )
 private val LightFin = FinColors(
-    income = Color(0xFF0F9D58), expense = Color(0xFFD64535), warning = Color(0xFFB7791F), transfer = Color(0xFF2B6CB0),
-    investment = Color(0xFF6B46C1), debt = Color(0xFFC05621), muted = Color(0xFF667085), card = Color(0xFFFFFFFF), cardHigh = Color(0xFFF1F3F6),
+    income = Color(0xFF0E9F6E), expense = Color(0xFFE0465A), warning = Color(0xFFB7791F), transfer = Color(0xFF2F6FE0),
+    investment = Color(0xFF6E56CF), debt = Color(0xFFC7631A), muted = Color(0xFF5F6B82),
+    card = Color(0xFFFFFFFF), cardHigh = Color(0xFFF1F4F9),
+    brand = Color(0xFF0E9F7A), brandDeep = Color(0xFF0B7F62), lavender = Color(0xFF6E56CF), info = Color(0xFF0B87B5),
+    stroke = Color(0xFFE3E8F0), heroStart = Color(0xFFDDF7EE), heroEnd = Color(0xFFEEF1FF), glow = Color(0x220E9F7A),
+    canvasTop = Color(0xFFEFF5F4), dark = false,
 )
 
 val LocalFin = staticCompositionLocalOf { DarkFin }
 /** When true, all amounts render as ₹ •••• (privacy mode). */
 val LocalPrivacy = staticCompositionLocalOf { false }
+/** Compact density shrinks paddings and row heights. */
+val LocalCompact = staticCompositionLocalOf { false }
 
 private val DarkScheme = darkColorScheme(
-    primary = Color(0xFF2BC4A3), onPrimary = Color(0xFF00201A), primaryContainer = Color(0xFF0D3B33), onPrimaryContainer = Color(0xFFB4F2E2),
-    secondary = Color(0xFF8AB4F8), background = Color(0xFF0E1116), onBackground = Color(0xFFE9EDF2),
-    surface = Color(0xFF0E1116), onSurface = Color(0xFFE9EDF2), surfaceVariant = Color(0xFF1E2530), onSurfaceVariant = Color(0xFFB4BCC8),
-    surfaceContainer = Color(0xFF161B22), surfaceContainerHigh = Color(0xFF1E2530), surfaceContainerLow = Color(0xFF12161C),
-    outline = Color(0xFF3A4350), outlineVariant = Color(0xFF262D38), error = Color(0xFFFF6B6B),
+    primary = Palette.Mint, onPrimary = Color(0xFF00281E), primaryContainer = Color(0xFF0D3B33), onPrimaryContainer = Color(0xFFB4F5E2),
+    secondary = Palette.Lavender, onSecondary = Color(0xFF1C1250), secondaryContainer = Color(0xFF2A2456), onSecondaryContainer = Color(0xFFE3DEFF),
+    tertiary = Color(0xFF7AA7FF),
+    background = Palette.Midnight, onBackground = Palette.Cloud,
+    surface = Palette.Midnight, onSurface = Palette.Cloud, surfaceVariant = Palette.SurfaceHigh, onSurfaceVariant = Color(0xFFB4BFD2),
+    surfaceContainerLowest = Color(0xFF070D19), surfaceContainerLow = Color(0xFF0F1828), surfaceContainer = Palette.Surface,
+    surfaceContainerHigh = Palette.SurfaceHigh, surfaceContainerHighest = Color(0xFF22304C),
+    outline = Color(0xFF3A4A68), outlineVariant = Palette.Stroke, error = Color(0xFFFF6B7A), onError = Color(0xFF3A0008),
+    inverseSurface = Palette.Cloud, inverseOnSurface = Palette.Ink, scrim = Color(0xCC000000),
 )
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF0F8F78), onPrimary = Color.White, primaryContainer = Color(0xFFCFF5EC), onPrimaryContainer = Color(0xFF00382E),
-    secondary = Color(0xFF2B6CB0), background = Color(0xFFF7F8FA), onBackground = Color(0xFF101828),
-    surface = Color(0xFFF7F8FA), onSurface = Color(0xFF101828), surfaceVariant = Color(0xFFEAECF0), onSurfaceVariant = Color(0xFF475467),
-    surfaceContainer = Color.White, surfaceContainerHigh = Color(0xFFF1F3F6), surfaceContainerLow = Color(0xFFFAFBFC),
-    outline = Color(0xFFD0D5DD), outlineVariant = Color(0xFFEAECF0),
+    primary = Color(0xFF0E9F7A), onPrimary = Color.White, primaryContainer = Color(0xFFCFF5E8), onPrimaryContainer = Color(0xFF00382B),
+    secondary = Color(0xFF6E56CF), onSecondary = Color.White, secondaryContainer = Color(0xFFE9E4FF), onSecondaryContainer = Color(0xFF22145E),
+    tertiary = Color(0xFF2F6FE0),
+    background = Color(0xFFF5F7FB), onBackground = Palette.Ink,
+    surface = Color(0xFFF5F7FB), onSurface = Palette.Ink, surfaceVariant = Color(0xFFEAEEF5), onSurfaceVariant = Color(0xFF475467),
+    surfaceContainerLowest = Color.White, surfaceContainerLow = Color(0xFFFAFBFD), surfaceContainer = Color.White,
+    surfaceContainerHigh = Color(0xFFF1F4F9), surfaceContainerHighest = Color(0xFFE6EBF3),
+    outline = Color(0xFFCBD3DF), outlineVariant = Color(0xFFE3E8F0), error = Color(0xFFD92D3F),
 )
 
-private val base = Typography()
-private val AppTypography = base.copy(
-    displaySmall = base.displaySmall.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp),
-    headlineMedium = base.headlineMedium.copy(fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp),
-    titleLarge = base.titleLarge.copy(fontWeight = FontWeight.SemiBold),
-    titleMedium = base.titleMedium.copy(fontWeight = FontWeight.SemiBold),
-    labelSmall = base.labelSmall.copy(letterSpacing = 0.6.sp),
+/** Plus Jakarta Sans (SIL Open Font License), bundled as static weights. */
+val Jakarta = FontFamily(
+    Font(R.font.plus_jakarta_sans_regular, FontWeight.Normal),
+    Font(R.font.plus_jakarta_sans_medium, FontWeight.Medium),
+    Font(R.font.plus_jakarta_sans_semibold, FontWeight.SemiBold),
+    Font(R.font.plus_jakarta_sans_bold, FontWeight.Bold),
+    Font(R.font.plus_jakarta_sans_extrabold, FontWeight.ExtraBold),
 )
 
-val NumberStyle = TextStyle(fontFamily = FontFamily.Default, fontFeatureSettings = "tnum")
+private fun t(size: Int, weight: FontWeight, line: Int, tracking: Double = 0.0) =
+    TextStyle(fontFamily = Jakarta, fontSize = size.sp, fontWeight = weight, lineHeight = line.sp, letterSpacing = tracking.sp)
+
+/** Type scale: expressive display for money, crisp body for lists, small caps-like labels. */
+val AppTypography = Typography(
+    displayLarge = t(44, FontWeight.ExtraBold, 50, -1.2),
+    displayMedium = t(38, FontWeight.ExtraBold, 44, -1.0),
+    displaySmall = t(32, FontWeight.ExtraBold, 38, -0.8),
+    headlineLarge = t(28, FontWeight.Bold, 34, -0.6),
+    headlineMedium = t(24, FontWeight.Bold, 30, -0.4),
+    headlineSmall = t(20, FontWeight.Bold, 26, -0.2),
+    titleLarge = t(18, FontWeight.Bold, 24, -0.1),
+    titleMedium = t(16, FontWeight.SemiBold, 22),
+    titleSmall = t(14, FontWeight.SemiBold, 20),
+    bodyLarge = t(16, FontWeight.Medium, 23),
+    bodyMedium = t(14, FontWeight.Medium, 20),
+    bodySmall = t(12, FontWeight.Medium, 17),
+    labelLarge = t(14, FontWeight.SemiBold, 20),
+    labelMedium = t(12, FontWeight.SemiBold, 16, 0.2),
+    labelSmall = t(11, FontWeight.SemiBold, 14, 0.6),
+)
+
+/** Tabular figures so amounts align in columns. Merge into any style that shows money. */
+val NumberStyle = TextStyle(fontFamily = Jakarta, fontFeatureSettings = "tnum")
+
+/** 4-point spacing scale. */
+object Space {
+    val xxs: Dp = 4.dp; val xs: Dp = 8.dp; val sm: Dp = 12.dp; val md: Dp = 16.dp; val lg: Dp = 20.dp; val xl: Dp = 24.dp; val xxl: Dp = 32.dp
+    /** Horizontal screen margin. */
+    val screen: Dp = 18.dp
+}
+
+object Radius {
+    val chip = RoundedCornerShape(50)
+    val sm = RoundedCornerShape(12.dp)
+    val md = RoundedCornerShape(18.dp)
+    val lg = RoundedCornerShape(24.dp)
+    val xl = RoundedCornerShape(30.dp)
+}
+
+private val AppShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp),
+    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(30.dp),
+)
+
+enum class ThemeMode(val label: String) { SYSTEM("Match phone"), DARK("Dark"), LIGHT("Light") }
 
 @Composable
-fun MoneyLensTheme(privacy: Boolean = false, content: @Composable () -> Unit) {
-    val dark = isSystemInDarkTheme()
-    CompositionLocalProvider(LocalFin provides (if (dark) DarkFin else LightFin), LocalPrivacy provides privacy) {
-        MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = AppTypography, content = content)
+fun MoneyLensTheme(
+    privacy: Boolean = false,
+    themeMode: ThemeMode = ThemeMode.DARK,
+    compact: Boolean = false,
+    content: @Composable () -> Unit,
+) {
+    val dark = when (themeMode) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.DARK -> true; ThemeMode.LIGHT -> false }
+    CompositionLocalProvider(
+        LocalFin provides (if (dark) DarkFin else LightFin),
+        LocalPrivacy provides privacy,
+        LocalCompact provides compact,
+    ) {
+        MaterialTheme(colorScheme = if (dark) DarkScheme else LightScheme, typography = AppTypography, shapes = AppShapes, content = content)
     }
 }

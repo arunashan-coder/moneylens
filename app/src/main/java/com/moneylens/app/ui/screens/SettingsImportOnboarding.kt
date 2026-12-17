@@ -1,5 +1,15 @@
 package com.moneylens.app.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.width
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -77,6 +87,28 @@ fun SettingsScreen(back: () -> Unit, open: (String) -> Unit, vm: SettingsViewMod
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
         BackTitle("Settings", back)
         msg?.let { Text(it, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(vertical = 6.dp)) }
+
+        SectionTitle("Appearance")
+        com.moneylens.app.ui.components.MLCard {
+            Text("Theme", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(8.dp))
+            com.moneylens.app.ui.components.SegmentedControl(listOf("Dark", "Light", "Match phone"),
+                when (s.themeMode) { "LIGHT" -> 1; "SYSTEM" -> 2; else -> 0 }) { i -> vm.themeMode(listOf("DARK", "LIGHT", "SYSTEM")[i]) }
+            Spacer(Modifier.height(16.dp))
+            Text("Density", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(8.dp))
+            com.moneylens.app.ui.components.SegmentedControl(listOf("Comfortable", "Compact"), if (s.compactDensity) 1 else 0) { i -> vm.compactDensity(i == 1) }
+            Spacer(Modifier.height(16.dp))
+            Text("Open the app on", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(8.dp))
+            com.moneylens.app.ui.components.FlowChips {
+                listOf("home" to "Home", "transactions" to "Transactions", "accounts" to "Accounts", "insights" to "Insights", "assistant" to "Ask").forEach { (r, l) ->
+                    com.moneylens.app.ui.components.MLChip(l, s.landingTab == r) { vm.landingTab(r) }
+                }
+            }
+            Text("Takes effect the next time MoneyLens opens.", style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(top = 8.dp))
+            TextButton(onClick = { vm.replayTour() }) { Text("Show the quick tour again") }
+        }
 
         SectionTitle("People")
         AppCard(Modifier.fillMaxWidth()) {
@@ -281,44 +313,68 @@ fun OnboardingScreen(onDone: () -> Unit, vm: ImportViewModel = hiltViewModel(), 
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
         smsGranted = hasSms(ctx); askedOnce = true
     }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { step = 3 }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { step = 4 }
     LaunchedEffect(step) { smsGranted = hasSms(ctx) }
     fun appInfo() = ctx.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
 
-    Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("MoneyLens", style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-        when (step) {
+    val total = 8
+    Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(fin.canvasTop, MaterialTheme.colorScheme.background), endY = 1200f))
+        .statusBarsPadding().navigationBarsPadding()) {
+        // progress
+        Row(Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            repeat(total) { k ->
+                val c by androidx.compose.animation.animateColorAsState(if (k <= step) fin.brand else fin.stroke, label = "dot")
+                Box(Modifier.weight(1f).height(4.dp).clip(com.moneylens.app.ui.theme.Radius.chip).background(c))
+            }
+        }
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).widthIn(max = 640.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        androidx.compose.animation.AnimatedContent(step, transitionSpec = {
+            (androidx.compose.animation.fadeIn(androidx.compose.animation.core.tween(280)) + androidx.compose.animation.slideInHorizontally(androidx.compose.animation.core.tween(280)) { it / 8 }) togetherWith
+                androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(180))
+        }, label = "onboarding") { st ->
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        when (st) {
             0 -> {
-                Text("Your money, read from your bank alerts", style = MaterialTheme.typography.headlineMedium)
-                Text("MoneyLens reads the transaction SMS your banks already send, and turns them into an accurate picture of spending, transfers, EMIs and investments.")
-                AppCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("• Everything stays on this phone. The app has no internet permission.")
-                        Text("• The database is encrypted.")
-                        Text("• OTPs and personal messages are skipped and never stored.")
-                        Text("• No ads, no loan offers, no tracking.")
-                    }
-                }
-                Button(onClick = { step = 1 }, modifier = Modifier.fillMaxWidth()) { Text("Get started") }
+                Spacer(Modifier.height(24.dp))
+                val draw = remember { androidx.compose.animation.core.Animatable(0f) }
+                LaunchedEffect(Unit) { draw.animateTo(1f, androidx.compose.animation.core.tween(900)) }
+                com.moneylens.app.ui.components.BrandMark(Modifier.size(88.dp), progress = draw.value)
+                com.moneylens.app.ui.components.Wordmark(style = MaterialTheme.typography.displaySmall)
+                Text("Know where every rupee goes.", style = MaterialTheme.typography.headlineSmall)
+                Text("MoneyLens turns the transaction alerts your banks already send into a clear, private picture of your money.",
+                    style = MaterialTheme.typography.bodyLarge, color = fin.muted)
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.bolt, fin.brand, "Automatic", "Spending, income, EMIs, investments and transfers, sorted as alerts arrive.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.insights, fin.lavender, "Clear", "Real spending, net of refunds and card bills. Nothing counted twice.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.autoAwesome, fin.info, "Answers", "Ask in plain English: \"how much on fuel this year?\"")
+                com.moneylens.app.ui.components.PrimaryButton("Get started") { step = 1 }
             }
             1 -> {
-                Text("How MoneyLens uses your SMS", style = MaterialTheme.typography.headlineMedium)
-                AppCard(Modifier.fillMaxWidth()) {
-                    Text(SMS_DISCLOSURE, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
-                }
+                OnbTitle("Private by design", "Your financial life stays on this phone.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.wifi, fin.brand, "No internet access", "This edition has no internet permission at all. Nothing can be sent anywhere.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.lock, fin.lavender, "Encrypted", "Your data is stored in an encrypted database and protected by an app lock.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.shield, fin.income, "Only money alerts", "OTPs and personal messages are skipped and never stored.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.visibilityOff, fin.warning, "No ads, no tracking", "No loan offers, no analytics, no cloud account.")
+                com.moneylens.app.ui.components.PrimaryButton("Continue") { step = 2 }
+            }
+            2 -> {
+                OnbTitle("How MoneyLens uses your SMS", null)
+                com.moneylens.app.ui.components.MLCard { Text(SMS_DISCLOSURE, style = MaterialTheme.typography.bodyMedium) }
                 var showPolicy by remember { mutableStateOf(false) }
                 TextButton(onClick = { showPolicy = true }) { Text("Read the privacy policy") }
                 if (showPolicy) AlertDialog(onDismissRequest = { showPolicy = false }, title = { Text("Privacy policy") },
                     text = { Text(PRIVACY_POLICY_SUMMARY, Modifier.verticalScroll(rememberScrollState())) },
                     confirmButton = { TextButton(onClick = { showPolicy = false }) { Text("Close") } })
                 if (smsGranted) {
-                    Text("SMS access granted.", color = fin.income)
-                    Button(onClick = { step = 2 }, modifier = Modifier.fillMaxWidth()) { Text("Continue") }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Icon(com.moneylens.app.ui.theme.MLIcons.checkCircle, null, tint = fin.income); Spacer(Modifier.width(8.dp))
+                        Text("SMS access granted.", color = fin.income, style = MaterialTheme.typography.titleSmall)
+                    }
+                    com.moneylens.app.ui.components.PrimaryButton("Continue") { step = 3 }
                 } else {
-                    Button(onClick = { smsLauncher.launch(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)) }, modifier = Modifier.fillMaxWidth()) { Text("Agree and allow SMS access") }
+                    com.moneylens.app.ui.components.PrimaryButton("Agree and allow SMS access") { smsLauncher.launch(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)) }
                     if (askedOnce) {
-                        AppCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        com.moneylens.app.ui.components.MLCard {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                 Text("Greyed out or blocked?", style = MaterialTheme.typography.titleMedium)
                                 Text("Android 15 restricts SMS access for apps installed outside the Play Store until you allow it once:")
                                 Text("1. Tap \"Open App info\" below.\n2. Tap the ⋮ menu at the top right.\n3. Choose \"Allow restricted settings\" and confirm with your fingerprint or PIN.\n4. Go to Permissions → SMS → Allow.\n5. Come back here.")
@@ -327,43 +383,88 @@ fun OnboardingScreen(onDone: () -> Unit, vm: ImportViewModel = hiltViewModel(), 
                             }
                         }
                     }
-                    TextButton(onClick = { step = 2 }) { Text("Don't allow (manual entry only)") }
+                    TextButton(onClick = { step = 3 }) { Text("Don't allow (manual entry only)") }
                 }
             }
-            2 -> {
-                Text("Notifications (optional)", style = MaterialTheme.typography.headlineMedium)
-                Text("A short note when a transaction is recorded, so you know capture is working. Amounts can be hidden in Settings.")
-                Button(onClick = {
-                    if (Build.VERSION.SDK_INT >= 33) { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) } else { step = 3 }
-                }, modifier = Modifier.fillMaxWidth()) { Text("Allow notifications") }
-                TextButton(onClick = { step = 3 }) { Text("Skip") }
-            }
             3 -> {
-                Text("Who is who", style = MaterialTheme.typography.headlineMedium)
-                Text("So that money moved between your own accounts is not counted as spending, tell MoneyLens your name as it appears in bank messages. Optional.")
-                OutlinedTextField(name, { name = it }, label = { Text("Your name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                OutlinedTextField(family, { family = it }, label = { Text("Family members (comma separated)") }, modifier = Modifier.fillMaxWidth())
-                Button(onClick = {
-                    if (name.isNotBlank()) settingsVm.owners(name)
-                    if (family.isNotBlank()) settingsVm.family(family)
-                    step = if (smsGranted) 4 else 5
-                }, modifier = Modifier.fillMaxWidth()) { Text("Continue") }
+                OnbTitle("Stay in the loop", "Optional: a short note when a transaction is recorded, so you know capture is working. Amounts stay hidden unless you choose to show them.")
+                com.moneylens.app.ui.components.PrimaryButton("Allow notifications", icon = com.moneylens.app.ui.theme.MLIcons.notifications) {
+                    if (Build.VERSION.SDK_INT >= 33) { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) } else { step = 4 }
+                }
+                TextButton(onClick = { step = 4 }) { Text("Skip") }
             }
             4 -> {
-                Text("Read past messages", style = MaterialTheme.typography.headlineMedium)
-                ImportPanel(vm, onFinished = { step = 5 })
-                TextButton(onClick = { step = 5 }) { Text("Skip for now") }
+                OnbTitle("Who is who", "So money moved between your own accounts isn't counted as spending, tell MoneyLens your name as it appears in bank messages. Optional.")
+                OutlinedTextField(name, { name = it }, label = { Text("Your name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                OutlinedTextField(family, { family = it }, label = { Text("Family members (comma separated)") }, modifier = Modifier.fillMaxWidth())
+                com.moneylens.app.ui.components.PrimaryButton("Continue") {
+                    if (name.isNotBlank()) settingsVm.owners(name)
+                    if (family.isNotBlank()) settingsVm.family(family)
+                    step = if (smsGranted) 5 else 6
+                }
+            }
+            5 -> {
+                OnbTitle("Read your past messages", "Choose how far back to look. It runs on the phone and you can keep using the app.")
+                ImportPanel(vm, onFinished = { step = 6 })
+                TextButton(onClick = { step = 6 }) { Text("Skip for now") }
+            }
+            6 -> {
+                OnbTitle("Keep it running on Vivo", "Vivo's battery manager can stop apps in the background, a common reason transactions are missed.")
+                com.moneylens.app.ui.components.MLCard {
+                    Text("1. App info → Battery → choose \"Unrestricted\" (or allow background activity).\n2. If you see \"Auto-start\", turn it on for MoneyLens.\n3. In Recents, lock the MoneyLens card so clean-up doesn't close it.",
+                        style = MaterialTheme.typography.bodyMedium)
+                }
+                Text("If something is still missed, MoneyLens re-reads the inbox whenever you open it and every couple of hours, so it catches up.", color = fin.muted, style = MaterialTheme.typography.bodySmall)
+                com.moneylens.app.ui.components.SecondaryButton("Open App info") { appInfo() }
+                com.moneylens.app.ui.components.PrimaryButton("Continue") { step = 7 }
             }
             else -> {
-                Text("Keep it running on Vivo", style = MaterialTheme.typography.headlineMedium)
-                Text("Vivo's battery manager can stop apps in the background, which is a common reason apps miss transactions. For reliable real-time capture:")
-                Text("1. App info → Battery → choose \"Unrestricted\" (or allow background activity).\n2. If you see \"Auto-start\", turn it on for MoneyLens.\n3. In Recents, lock the MoneyLens card so clean-up does not close it.")
-                Text("If something is still missed, MoneyLens re-reads the inbox whenever you open it and every couple of hours, so it catches up.", color = fin.muted, style = MaterialTheme.typography.bodySmall)
-                OutlinedButton(onClick = { appInfo() }) { Text("Open App info") }
-                Button(onClick = onDone, modifier = Modifier.fillMaxWidth()) { Text("Finish") }
+                Spacer(Modifier.height(16.dp))
+                com.moneylens.app.ui.components.IconTile(com.moneylens.app.ui.theme.MLIcons.checkCircle, fin.income, size = 72.dp, iconSize = 40.dp)
+                OnbTitle("You're all set", "Next, protect MoneyLens with your fingerprint, face or a PIN.")
+                CheckLine("Bank SMS access", smsGranted)
+                CheckLine("Your names added", name.isNotBlank())
+                CheckLine("App lock (next step)", false)
+                CheckLine("First encrypted backup (from the Security Centre)", false)
+                com.moneylens.app.ui.components.PrimaryButton("Set up app lock") { onDone() }
             }
         }
+        }
+        }
         Spacer(Modifier.height(24.dp))
+        }
+    }
+}
+
+@Composable
+private fun OnbTitle(title: String, body: String?) {
+    Text(title, style = MaterialTheme.typography.headlineLarge, modifier = Modifier.padding(top = 12.dp))
+    if (body != null) Text(body, style = MaterialTheme.typography.bodyLarge, color = LocalFin.current.muted)
+}
+
+@Composable
+private fun ValueCard(icon: androidx.compose.ui.graphics.vector.ImageVector, tint: androidx.compose.ui.graphics.Color, title: String, body: String) {
+    com.moneylens.app.ui.components.MLCard {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            com.moneylens.app.ui.components.IconTile(icon, tint, size = 44.dp, iconSize = 22.dp)
+            Spacer(Modifier.width(14.dp))
+            Column {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Text(body, style = MaterialTheme.typography.bodyMedium, color = LocalFin.current.muted)
+            }
+        }
+    }
+}
+
+@Composable
+private fun CheckLine(text: String, done: Boolean) {
+    val fin = LocalFin.current
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+        Box(Modifier.size(24.dp).clip(CircleShape).background(if (done) fin.income.copy(alpha = 0.2f) else fin.cardHigh), contentAlignment = Alignment.Center) {
+            if (done) Icon(com.moneylens.app.ui.theme.MLIcons.checkCircle, null, tint = fin.income, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.width(12.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge, color = if (done) MaterialTheme.colorScheme.onSurface else fin.muted)
     }
 }
 

@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="620" height="170" viewBox="0 0 620 170"><defs>
+<linearGradient id="ringGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#14B892"/><stop offset="1" stop-color="#4BE8BC"/></linearGradient>
+<linearGradient id="sparkGrad" x1="0" y1="1" x2="1" y2="0"><stop offset="0" stop-color="#A99BFF"/><stop offset="1" stop-color="#FFFFFF"/></linearGradient>
+<linearGradient id="bg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0F1C2E"/><stop offset="1" stop-color="#0A1120"/></linearGradient>
+</defs><rect width="620" height="170" rx="28" fill="#F6F8FB"/><path d="M123.55,76.41 A37.50,37.50 0 1,1 91.42,49.46" fill="none" stroke="url(#ringGrad)" stroke-width="11.25" stroke-linecap="round"/>
+<path d="M67.50,94.25 A5.00,5.00 0 0,1 77.50,94.25 L77.50,101.75 L67.50,101.75 Z" fill="#4BE8BC"/>
+<path d="M82.50,85.50 A5.00,5.00 0 0,1 92.50,85.50 L92.50,101.75 L82.50,101.75 Z" fill="#4BE8BC"/>
+<path d="M97.50,75.50 A5.00,5.00 0 0,1 107.50,75.50 L107.50,101.75 L97.50,101.75 Z" fill="#4BE8BC"/>
+<path d="M126.25,28.62 Q129.06,41.44 141.88,44.25 Q129.06,47.06 126.25,59.88 Q123.44,47.06 110.62,44.25 Q123.44,41.44 126.25,28.62 Z" fill="url(#sparkGrad)"/><text x="175" y="104" font-family="Plus Jakarta Sans" font-weight="800" font-size="64" letter-spacing="-1" fill="#0B1426">Money<tspan fill="#14B892">Lens</tspan></text></svg>

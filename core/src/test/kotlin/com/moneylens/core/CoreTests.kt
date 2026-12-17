@@ -395,3 +395,30 @@ class TrendAxisTest {
         }
     }
 }
+
+class FinancialHealthTest {
+    private fun s(income: Long, expense: Long, emi: Long = 0, cats: Map<String, Long> = mapOf("food.restaurants" to expense)) = Ledger.Summary(
+        cashInflowMinor = income, cashOutflowMinor = expense + emi, incomeMinor = income, genuineExpenseMinor = expense, refundsMinor = 0,
+        investmentsMinor = 0, debtServicingMinor = emi, insuranceMinor = 0, internalTransfersMinor = 0, cardSettlementsMinor = 0,
+        cashWithdrawalsMinor = 0, peopleTransfersMinor = 0, peopleReceiptsMinor = 0, loanDisbursalsMinor = 0, byCategory = cats, transactionCount = 3,
+    )
+
+    @Test fun noIncomeMeansNoScore() {
+        val r = FinancialHealth.evaluate(s(0, 5_000_00), null)
+        assertNull(r.score); assertTrue(r.parts.isEmpty())
+    }
+
+    @Test fun scoreIsTheSumOfExplainedParts() {
+        // 40% savings, spending down 20%, EMI 10% of income, all categorised.
+        val r = FinancialHealth.evaluate(s(100_000_00, 50_000_00, 10_000_00), s(100_000_00, 62_500_00))
+        assertEquals(45 + 20 + 20 + 15, r.score)
+        assertEquals(r.score, r.parts.sumOf { it.points })
+        assertEquals("Strong", r.label)
+    }
+
+    @Test fun overspendingAndUncategorisedLowerTheScore() {
+        val r = FinancialHealth.evaluate(s(100_000_00, 110_000_00, 40_000_00, mapOf(Categories.UNCATEGORISED to 80_000_00, "food.restaurants" to 30_000_00)), s(100_000_00, 50_000_00))
+        // savings negative → 0; trend +120% → 0; EMI 40% → 6; categorised 27% → 0
+        assertEquals(6, r.score); assertEquals("Needs attention", r.label)
+    }
+}

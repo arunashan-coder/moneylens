@@ -42,6 +42,11 @@ data class Settings(
     val widgetShowAmounts: Boolean = false,
     val lastBackupAt: Long? = null,
     val lastBackupVerifiedAt: Long? = null,
+    // ---- Appearance (v12)
+    val themeMode: String = "DARK",
+    val compactDensity: Boolean = false,
+    val landingTab: String = "home",
+    val tourDone: Boolean = false,
 )
 
 class Prefs(private val context: Context) {
@@ -75,6 +80,10 @@ class Prefs(private val context: Context) {
         val pinLockDuration = longPreferencesKey("pin_lock_duration")
         val notifAmounts = booleanPreferencesKey("notification_amounts")
         val widgetAmounts = booleanPreferencesKey("widget_amounts")
+        val themeMode = stringPreferencesKey("theme_mode")
+        val compact = booleanPreferencesKey("compact_density")
+        val landing = stringPreferencesKey("landing_tab")
+        val tourDone = booleanPreferencesKey("tour_done")
         val lastBackup = longPreferencesKey("last_backup_at")
         val lastVerified = longPreferencesKey("last_backup_verified_at")
         val recheckSummary = stringPreferencesKey("recheck_summary")
@@ -107,6 +116,10 @@ class Prefs(private val context: Context) {
             pinConfigured = p[K.pinVerifier] != null,
             notificationShowAmounts = p[K.notifAmounts] ?: false,
             widgetShowAmounts = p[K.widgetAmounts] ?: false,
+            themeMode = p[K.themeMode] ?: "DARK",
+            compactDensity = p[K.compact] ?: false,
+            landingTab = p[K.landing] ?: "home",
+            tourDone = p[K.tourDone] ?: false,
             lastBackupAt = p[K.lastBackup],
             lastBackupVerifiedAt = p[K.lastVerified],
         )
@@ -157,6 +170,10 @@ class Prefs(private val context: Context) {
     suspend fun setNotify(v: Boolean) = context.store.edit { it[K.notify] = v }
     suspend fun setPrivacyMode(v: Boolean) = context.store.edit { it[K.privacy] = v }
     suspend fun setAppLock(v: Boolean) = context.store.edit { it[K.lock] = v }
+    suspend fun setThemeMode(v: String) = context.store.edit { it[K.themeMode] = v }
+    suspend fun setCompactDensity(v: Boolean) = context.store.edit { it[K.compact] = v }
+    suspend fun setLandingTab(v: String) = context.store.edit { it[K.landing] = v }
+    suspend fun setTourDone(v: Boolean) = context.store.edit { it[K.tourDone] = v }
     suspend fun setScreenshotProtection(v: Boolean) = context.store.edit { it[K.secure] = v }
     suspend fun setLastSmsDetected(v: Long) = context.store.edit { it[K.lastSms] = v }
     suspend fun setReconciled(at: Long, watermark: Long) = context.store.edit { it[K.lastRecon] = at; it[K.watermark] = watermark }

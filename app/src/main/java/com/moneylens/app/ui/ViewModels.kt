@@ -26,6 +26,7 @@ import com.moneylens.core.DateRange
 import com.moneylens.core.Direction
 import com.moneylens.core.EventType
 import com.moneylens.core.Ledger
+import com.moneylens.core.FinancialHealth
 import com.moneylens.core.Trend
 import com.moneylens.core.Money
 import com.moneylens.core.Period
@@ -76,6 +77,8 @@ data class HomeState(
     val custom: List<CustomCategoryEntity> = emptyList(),
     val settings: Settings = Settings(),
     val foreignCount: Int = 0,
+    val health: FinancialHealth.Result? = null,
+    val loaded: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -101,6 +104,7 @@ class HomeViewModel @Inject constructor(val repo: FinanceRepository) : ViewModel
                 uncategorisedCount = review.count { it.reviewReason == "UNCATEGORISED" },
                 unusual = unusual(cur, hist), custom = custom, settings = settings,
                 foreignCount = cur.count { it.currency != "INR" && !it.isLinkedDuplicate },
+                health = FinancialHealth.evaluate(s, ps), loaded = true,
             )
         }
     }.stateIn(this, HomeState())
@@ -291,6 +295,11 @@ data class InsightsState(
     val custom: List<CustomCategoryEntity> = emptyList(),
     val trendCaption: String = "",
     val labelEvery: Int = 1,
+    val previous: Ledger.Summary? = null,
+    val previousLabel: String = "",
+    /** Categories whose spending moved most vs the comparable previous period: (id, now, before). */
+    val changes: List<Triple<String, Long, Long>> = emptyList(),
+    val loaded: Boolean = false,
 )
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -299,7 +308,8 @@ class InsightsViewModel @Inject constructor(val repo: FinanceRepository) : ViewM
     val period = MutableStateFlow(Period.THIS_MONTH)
     val state: StateFlow<InsightsState> = period.flatMapLatest { p ->
         val range = p.range()
-        combine(repo.observeRange(range), repo.observeCustomCategories()) { cur, custom ->
+        val prevRange = if (p == Period.THIS_MONTH) Period.comparablePrevious(range) else DateRange(range.start.minusDays(range.days), range.start, "Previous period")
+        combine(repo.observeRange(range), repo.observeRange(prevRange), repo.observeCustomCategories()) { cur, before, custom ->
             val s = Ledger.summarize(cur.map { it.toLedger() })
             val cats = s.byCategory.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }
             val parents = cats.groupBy { Categories.parentOf(it.first) }.map { (k, v) -> k to v.sumOf { it.second } }.sortedByDescending { it.second }
@@ -313,13 +323,25 @@ class InsightsViewModel @Inject constructor(val repo: FinanceRepository) : ViewM
                 val ms = Ledger.summarize(byBucket[i].orEmpty().map { it.toLedger() })
                 inc += ms.incomeMinor.coerceAtLeast(0); sp += ms.netExpenseMinor.coerceAtLeast(0) // a refund-heavy hour must not draw a negative bar
             }
-            InsightsState(p, s, cats, parents, merchants, axis.buckets.map { it.label }, inc, sp, custom, axis.granularity.caption, axis.labelEvery)
+            val ps = if (p == Period.LIFETIME) null else Ledger.summarize(before.map { it.toLedger() })
+            val changes = if (ps == null) emptyList() else (s.byCategory.keys + ps.byCategory.keys)
+                .filter { Categories.parentOf(it) !in setOf("income", "transfers", "investments") }
+                .map { k -> Triple(k, (s.byCategory[k] ?: 0L).coerceAtLeast(0L), (ps.byCategory[k] ?: 0L).coerceAtLeast(0L)) }
+                .filter { (_, a, b) -> a != b && maxOf(a, b) >= 500_00 }
+                .sortedByDescending { (_, a, b) -> kotlin.math.abs(a - b) }.take(5)
+            InsightsState(p, s, cats, parents, merchants, axis.buckets.map { it.label }, inc, sp, custom, axis.granularity.caption, axis.labelEvery,
+                ps, if (ps == null) "" else prevRange.label, changes, true)
         }
     }.stateIn(this, InsightsState())
 }
 
 // ------------------------------------------------------------------ Assistant (deterministic, on-device)
-data class Answer(val question: String, val text: String, val interpretation: List<String>, val evidence: List<TransactionEntity>, val totalMinor: Long?)
+data class Answer(
+    val question: String, val text: String, val interpretation: List<String>, val evidence: List<TransactionEntity>, val totalMinor: Long?,
+    /** Category totals over ALL matching rows (not just the evidence shown), largest first. */
+    val breakdown: List<Pair<String, Long>> = emptyList(),
+    val matchCount: Int = 0,
+)
 
 @HiltViewModel
 class AssistantViewModel @Inject constructor(val repo: FinanceRepository) : ViewModel() {
@@ -361,7 +383,9 @@ class AssistantViewModel @Inject constructor(val repo: FinanceRepository) : View
         else "${Money.format(kotlin.math.abs(total))} across ${rows.size} transaction${if (rows.size == 1) "" else "s"} ($label)." +
             "\nLargest: ${rows.maxByOrNull { it.amountMinor }?.let { "${it.displayName()} ${Money.format(it.amountMinor)}" }}" +
             "\nTotals exclude merged duplicates and excluded items. Figures come only from recorded transactions; anything not captured by SMS is not included."
-        return Answer(question, text, q.interpretation, rows.sortedByDescending { it.txnTime }.take(50), total)
+        val breakdown = rows.filter { it.direction == "DEBIT" }.groupBy { it.categoryId }
+            .map { (k, v) -> k to v.sumOf { it.amountMinor } }.sortedByDescending { it.second }
+        return Answer(question, text, q.interpretation, rows.sortedByDescending { it.txnTime }.take(50), total, breakdown, rows.size)
     }
 
     private fun matches(t: TransactionEntity, q: QueryParser.Query): Boolean {
@@ -425,6 +449,10 @@ class SettingsViewModel @Inject constructor(val repo: FinanceRepository, @Applic
     val overrides = repo.observeOverrides().stateIn(this, emptyList())
     val message = MutableStateFlow<String?>(null)
     private val p get() = repo.prefs
+    fun themeMode(v: String) = viewModelScope.launch { p.setThemeMode(v) }
+    fun compactDensity(v: Boolean) = viewModelScope.launch { p.setCompactDensity(v) }
+    fun landingTab(v: String) = viewModelScope.launch { p.setLandingTab(v) }
+    fun replayTour() = viewModelScope.launch { p.setTourDone(false) }
 
     fun owners(v: String) = viewModelScope.launch { p.setOwnerNames(v.split('\n', ',')) }
     fun family(v: String) = viewModelScope.launch { p.setFamilyNames(v.split('\n', ',')) }

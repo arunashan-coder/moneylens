@@ -64,11 +64,13 @@ class UiPreviewTour {
     }
 
     @Test fun captureMainScreens() {
+        MainActivity.introShownThisProcess = true
         runBlocking {
             g.repo.deleteEverything()
             g.repo.loadDemo()
             g.prefs.setOnboardingDone(true)
             g.prefs.setSecuritySetupDone(true)
+            g.prefs.setTourDone(true)
             g.prefs.setScreenshotProtection(false) // test device only, so the preview can be captured
         }
         try {

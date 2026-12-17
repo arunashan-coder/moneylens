@@ -1,6 +1,6 @@
 <resources>
-    <color name="bg">#FF0E1116</color>
-    <color name="brand">#FF2BC4A3</color>
+    <color name="bg">#FF0A1120</color>
+    <color name="brand">#FF4BE8BC</color>
     <color name="widget_bg">#F01A1F27</color>
     <color name="widget_text">#FFE9EDF2</color>
     <color name="widget_muted">#FF98A2B3</color>

@@ -1,6 +1,39 @@
 package com.moneylens.app.ui
 
 import android.os.Bundle
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.remember
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import com.moneylens.app.ui.components.BrandMark
+import com.moneylens.app.ui.components.Wordmark
+import com.moneylens.app.ui.theme.LocalFin
+import com.moneylens.app.ui.theme.MLIcons
+import com.moneylens.app.ui.theme.Palette
+import com.moneylens.app.ui.theme.ThemeMode
 import android.os.SystemClock
 import android.view.WindowManager
 import androidx.activity.compose.setContent
@@ -86,9 +119,18 @@ class MainActivity : FragmentActivity() {
     private val vm: MainViewModel by viewModels()
     private lateinit var auth: AuthController
     private var autoPrompt = true
+    private var introDone by mutableStateOf(introShownThisProcess)
+
+    companion object {
+        /** The intro plays once per app process (cold start), never when returning from the background. */
+        @Volatile var introShownThisProcess = false
+    }
 
     @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
     override fun onCreate(savedInstanceState: Bundle?) {
+        // System splash: brand mark on midnight, held only until settings are loaded (a few frames).
+        val splash = androidx.core.splashscreen.SplashScreen.installSplashScreen(this)
+        splash.setKeepOnScreenCondition { vm.settings.value == null }
         super.onCreate(savedInstanceState)
         // Secure by default from the very first frame: no screenshots, no Recents thumbnail, no tapjacking.
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
@@ -113,20 +155,36 @@ class MainActivity : FragmentActivity() {
                 if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE) else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 if (Build.VERSION.SDK_INT >= 33) setRecentsScreenshotEnabled(!secure)
             }
-            MoneyLensTheme(privacy = s?.privacyMode == true) {
+            val mode = runCatching { ThemeMode.valueOf(s?.themeMode ?: "DARK") }.getOrDefault(ThemeMode.DARK)
+            MoneyLensTheme(privacy = s?.privacyMode == true, themeMode = mode, compact = s?.compactDensity == true) {
                 CompositionLocalProvider(LocalAuth provides auth) {
                     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                        when {
-                            s == null -> Box(Modifier.fillMaxSize())
-                            !s.onboardingDone -> OnboardingScreen(onDone = { vm.finishOnboarding() })
-                            !s.securitySetupDone -> SecuritySetupScreen(auth, prefs, s.pinConfigured, s.lockTimeoutMs)
-                            !unlocked -> LockScreen(auth, s.pinConfigured)
-                            else -> {
-                                val width = calculateWindowSizeClass(this@MainActivity).widthSizeClass
-                                AppShell(expanded = width != WindowWidthSizeClass.Compact)
+                        // Locking is never animated: financial UI leaves the composition at once.
+                        if (s != null && s.onboardingDone && s.securitySetupDone && !unlocked) LockScreen(auth, s.pinConfigured)
+                        else androidx.compose.animation.Crossfade(
+                            targetState = when {
+                                s == null -> "loading"
+                                !s.onboardingDone -> "onboarding"
+                                !s.securitySetupDone -> "setup"
+                                else -> "app"
+                            },
+                            animationSpec = androidx.compose.animation.core.tween(380),
+                            label = "gate",
+                        ) { gate ->
+                            when (gate) {
+                                "loading" -> Box(Modifier.fillMaxSize())
+                                "onboarding" -> OnboardingScreen(onDone = { vm.finishOnboarding() })
+                                "setup" -> SecuritySetupScreen(auth, prefs, s?.pinConfigured == true, s?.lockTimeoutMs ?: 60_000L)
+                                else -> {
+                                    val width = calculateWindowSizeClass(this@MainActivity).widthSizeClass
+                                    AppShell(expanded = width != WindowWidthSizeClass.Compact, landing = s?.landingTab ?: "home",
+                                        showTour = s?.tourDone == false, onTourDone = { lifecycleScope.launch { prefs.setTourDone(true) } })
+                                }
                             }
                         }
                         PinDialog(auth)
+                        // Branded intro on a cold start: the mark draws itself, then the wordmark settles (about 1.2 s).
+                        if (!introDone) BrandIntro(onFinished = { introDone = true; introShownThisProcess = true; maybeAutoPrompt() })
                     }
                 }
             }
@@ -148,7 +206,12 @@ class MainActivity : FragmentActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Offer the unlock prompt once per return to the app (not in a loop after a cancel).
+        maybeAutoPrompt()
+    }
+
+    /** Offers the unlock prompt once per return to the app (not in a loop after a cancel), after the intro. */
+    private fun maybeAutoPrompt() {
+        if (!introDone || !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) return
         val s = vm.settings.value
         if (autoPrompt && s != null && s.onboardingDone && s.securitySetupDone && !AppLock.unlocked.value) {
             autoPrompt = false
@@ -162,13 +225,13 @@ class MainActivity : FragmentActivity() {
     }
 }
 
-private data class Tab(val route: String, val label: String, val icon: ImageVector)
+private data class Tab(val route: String, val label: String, val icon: ImageVector, val selectedIcon: ImageVector)
 private val tabs = listOf(
-    Tab("home", "Home", Icons.Default.Home),
-    Tab("transactions", "Transactions", Icons.Default.List),
-    Tab("accounts", "Accounts", Icons.Default.AccountBox),
-    Tab("insights", "Insights", Icons.Default.Info),
-    Tab("assistant", "Ask", Icons.Default.Search),
+    Tab("home", "Home", MLIcons.home, MLIcons.homeFill),
+    Tab("transactions", "Transactions", MLIcons.receiptLong, MLIcons.receiptLongFill),
+    Tab("accounts", "Accounts", MLIcons.accountBalanceWallet, MLIcons.accountBalanceWalletFill),
+    Tab("insights", "Insights", MLIcons.insights, MLIcons.insightsFill),
+    Tab("assistant", "Ask", MLIcons.autoAwesome, MLIcons.autoAwesomeFill),
 )
 
 object Routes {
@@ -178,41 +241,157 @@ object Routes {
 }
 
 @Composable
-fun AppShell(expanded: Boolean) {
+fun AppShell(expanded: Boolean, landing: String = "home", showTour: Boolean = false, onTourDone: () -> Unit = {}) {
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val current = entry?.destination?.route?.substringBefore('?')?.substringBefore('/')
-    fun go(route: String) = nav.navigate(route) {
-        popUpTo("home") { saveState = true }
-        launchSingleTop = true
-        restoreState = true
+    val start = remember { if (tabs.any { it.route == landing }) landing else "home" }
+    val haptic = androidx.compose.ui.platform.LocalHapticFeedback.current
+    fun go(route: String) {
+        haptic.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.TextHandleMove)
+        nav.navigate(route) {
+            popUpTo(start) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
     }
     if (expanded) {
         Row(Modifier.fillMaxSize()) {
-            NavigationRail(Modifier.padding(top = 24.dp)) {
-                tabs.forEach { t ->
-                    NavigationRailItem(modifier = Modifier.testTag("nav_" + t.route), selected = current == t.route, onClick = { go(t.route) }, icon = { Icon(t.icon, t.label) }, label = { Text(t.label) })
-                }
-            }
-            Box(Modifier.weight(1f)) { AppNavHost(nav, twoPane = true) }
+            MLNavRail(current) { go(it) }
+            Box(Modifier.weight(1f)) { AppNavHost(nav, twoPane = true, start = start) }
         }
     } else {
-        Scaffold(bottomBar = {
-            NavigationBar {
-                tabs.forEach { t ->
-                    NavigationBarItem(modifier = Modifier.testTag("nav_" + t.route), selected = current == t.route, onClick = { go(t.route) }, icon = { Icon(t.icon, t.label) }, label = { Text(t.label, maxLines = 1) })
+        Scaffold(containerColor = MaterialTheme.colorScheme.background, bottomBar = { MLBottomBar(current) { go(it) } }) { pad ->
+            Box(Modifier.padding(pad)) { AppNavHost(nav, twoPane = false, start = start) }
+        }
+    }
+    if (showTour) QuickTour(onTourDone)
+}
+
+/** One-time guided tour of the five tabs, shown after the first unlock. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+private fun QuickTour(onDone: () -> Unit) {
+    val fin = LocalFin.current
+    androidx.compose.material3.ModalBottomSheet(onDismissRequest = onDone, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 24.dp).navigationBarsPadding()) {
+            Text("A quick tour", style = MaterialTheme.typography.headlineSmall)
+            Text("Five places, one clear picture.", style = MaterialTheme.typography.bodyMedium, color = fin.muted, modifier = Modifier.padding(bottom = 12.dp))
+            listOf(
+                Triple(MLIcons.homeFill, "Home", "This period at a glance: real spending, health score and what needs a look."),
+                Triple(MLIcons.receiptLongFill, "Transactions", "Every recorded payment, searchable. Tap one to fix its category."),
+                Triple(MLIcons.accountBalanceWalletFill, "Accounts", "Accounts and cards found in your alerts, with last reported balances."),
+                Triple(MLIcons.insightsFill, "Insights", "Trends, what changed, and where the money went."),
+                Triple(MLIcons.autoAwesomeFill, "Ask", "Questions in plain English, answered on the phone."),
+            ).forEach { (icon, title, body) ->
+                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    com.moneylens.app.ui.components.IconTile(icon, fin.brand, size = 42.dp, iconSize = 22.dp)
+                    Spacer(Modifier.width(14.dp))
+                    Column { Text(title, style = MaterialTheme.typography.titleMedium); Text(body, style = MaterialTheme.typography.bodySmall, color = fin.muted) }
                 }
             }
-        }) { pad -> Box(Modifier.padding(pad)) { AppNavHost(nav, twoPane = false) } }
+            Spacer(Modifier.height(12.dp))
+            com.moneylens.app.ui.components.PrimaryButton("Let's go", onClick = onDone)
+        }
+    }
+}
+
+/** Bottom navigation: rounded bar with a sliding mint pill behind the selected tab. */
+@Composable
+private fun MLBottomBar(current: String?, onSelect: (String) -> Unit) {
+    val fin = LocalFin.current
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+        .background(MaterialTheme.colorScheme.surfaceContainer)
+        .border(1.dp, fin.stroke, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+        .navigationBarsPadding()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            tabs.forEach { t ->
+                val selected = current == t.route
+                val bg by animateColorAsState(if (selected) fin.brand.copy(alpha = 0.16f) else Color.Transparent, tween(250), label = "navbg")
+                val fg by animateColorAsState(if (selected) fin.brand else fin.muted, tween(250), label = "navfg")
+                Column(
+                    Modifier.weight(1f).testTag("nav_" + t.route).clip(RoundedCornerShape(20.dp)).background(bg)
+                        .clickable(role = Role.Tab) { onSelect(t.route) }
+                        .semantics { this.selected = selected }
+                        .padding(vertical = 8.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Icon(if (selected) t.selectedIcon else t.icon, null, tint = fg, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.height(4.dp))
+                    Text(t.label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+/** Navigation rail for unfolded / large screens, with the brand mark on top. */
+@Composable
+private fun MLNavRail(current: String?, onSelect: (String) -> Unit) {
+    val fin = LocalFin.current
+    Column(Modifier.fillMaxHeight().width(96.dp).background(MaterialTheme.colorScheme.surfaceContainerLow)
+        .border(1.dp, fin.stroke).statusBarsPadding().padding(vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        BrandMark(Modifier.size(40.dp))
+        Spacer(Modifier.height(18.dp))
+        tabs.forEach { t ->
+            val selected = current == t.route
+            val bg by animateColorAsState(if (selected) fin.brand.copy(alpha = 0.16f) else Color.Transparent, tween(250), label = "railbg")
+            val fg = if (selected) fin.brand else fin.muted
+            Column(Modifier.width(76.dp).testTag("nav_" + t.route).clip(RoundedCornerShape(20.dp)).background(bg)
+                .clickable(role = Role.Tab) { onSelect(t.route) }.semantics { this.selected = selected }.padding(vertical = 10.dp),
+                horizontalAlignment = Alignment.CenterHorizontally) {
+                Icon(if (selected) t.selectedIcon else t.icon, null, tint = fg, modifier = Modifier.size(24.dp))
+                Spacer(Modifier.height(4.dp))
+                Text(t.label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg, maxLines = 1)
+            }
+        }
+    }
+}
+
+/** Branded cold-start intro: the lens draws, bars rise, the spark lands, then the wordmark and line appear. */
+@Composable
+private fun BrandIntro(onFinished: () -> Unit) {
+    val reduced = com.moneylens.app.ui.components.reducedMotion()
+    val draw = remember { Animatable(if (reduced) 1f else 0f) }
+    val text = remember { Animatable(if (reduced) 1f else 0f) }
+    val out = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        if (!reduced) {
+            draw.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
+            text.animateTo(1f, tween(300))
+            kotlinx.coroutines.delay(180)
+        }
+        out.animateTo(0f, tween(if (reduced) 1 else 260))
+        onFinished()
+    }
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = out.value }
+        .background(Brush.radialGradient(listOf(Color(0xFF12304A), Palette.Midnight), radius = 1400f)),
+        contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            BrandMark(Modifier.size(124.dp).graphicsLayer { scaleX = 0.92f + 0.08f * draw.value; scaleY = 0.92f + 0.08f * draw.value }, progress = draw.value)
+            Spacer(Modifier.height(22.dp))
+            Column(Modifier.graphicsLayer { alpha = text.value; translationY = (1f - text.value) * 16f }, horizontalAlignment = Alignment.CenterHorizontally) {
+                MoneyLensTheme(themeMode = ThemeMode.DARK) { Wordmark(style = MaterialTheme.typography.displaySmall) }
+                Spacer(Modifier.height(6.dp))
+                Text("Your money, clearly", style = MaterialTheme.typography.bodyLarge, color = Palette.Slate)
+            }
+        }
     }
 }
 
 @Composable
-private fun AppNavHost(nav: NavHostController, twoPane: Boolean) {
+private fun AppNavHost(nav: NavHostController, twoPane: Boolean, start: String) {
     val open: (String) -> Unit = { nav.navigate(it) }
     val back: () -> Unit = { nav.popBackStack() }
-    NavHost(nav, startDestination = "home") {
-        composable("home") { HomeScreen(open) }
+    NavHost(
+        nav, startDestination = start,
+        enterTransition = { fadeIn(tween(240)) + slideInVertically(tween(260)) { it / 28 } },
+        exitTransition = { fadeOut(tween(160)) },
+        popEnterTransition = { fadeIn(tween(220)) },
+        popExitTransition = { fadeOut(tween(160)) + slideOutVertically(tween(200)) { it / 28 } },
+    ) {
+        composable("home") { HomeScreen(open, wide = twoPane) }
         composable(
             "transactions?cat={cat}&period={period}&review={review}&account={account}",
             arguments = listOf("cat", "period", "review", "account").map { n -> navArgument(n) { type = NavType.StringType; defaultValue = "" } },

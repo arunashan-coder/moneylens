@@ -1,6 +1,24 @@
 package com.moneylens.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.runtime.remember
+import com.moneylens.app.ui.components.CircleIconButton
+import com.moneylens.app.ui.components.EmptyState
+import com.moneylens.app.ui.components.FlowChips
+import com.moneylens.app.ui.components.MLChip
+import com.moneylens.app.ui.components.MLSearchField
+import com.moneylens.app.ui.components.PeriodPill
+import com.moneylens.app.ui.components.PrimaryButton
+import com.moneylens.app.ui.components.ScreenHeader
+import com.moneylens.app.ui.components.SkeletonRows
+import com.moneylens.app.ui.theme.MLIcons
+import com.moneylens.app.ui.theme.NumberStyle
+import com.moneylens.app.ui.theme.Space
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -54,6 +72,9 @@ import com.moneylens.core.Categories
 import com.moneylens.core.Direction
 import com.moneylens.core.Money
 
+private enum class TxnSort(val label: String) { NEWEST("Newest first"), OLDEST("Oldest first"), LARGEST("Largest first"), SMALLEST("Smallest first") }
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun TransactionsScreen(open: (String) -> Unit, twoPane: Boolean, vm: TransactionsViewModel = hiltViewModel()) {
     val st by vm.state.collectAsStateWithLifecycle()
@@ -63,70 +84,106 @@ fun TransactionsScreen(open: (String) -> Unit, twoPane: Boolean, vm: Transaction
     val cat by vm.category.collectAsStateWithLifecycle()
     var selected by rememberSaveable { mutableStateOf<Long?>(null) }
     var adding by rememberSaveable { mutableStateOf(false) }
+    var sheet by rememberSaveable { mutableStateOf(false) }
+    var sort by rememberSaveable { mutableStateOf(TxnSort.NEWEST) }
     val fin = LocalFin.current
+    val items = remember(st.items, sort) {
+        when (sort) {
+            TxnSort.NEWEST -> st.items
+            TxnSort.OLDEST -> st.items.sortedBy { it.txnTime }
+            TxnSort.LARGEST -> st.items.sortedByDescending { it.amountMinor }
+            TxnSort.SMALLEST -> st.items.sortedBy { it.amountMinor }
+        }
+    }
+    val byDate = sort == TxnSort.NEWEST || sort == TxnSort.OLDEST
 
     val list: @Composable (Modifier) -> Unit = { mod ->
         Box(mod) {
-            LazyColumn(Modifier.fillMaxSize()) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
                 item {
-                    Column(Modifier.padding(horizontal = 16.dp).padding(top = 12.dp)) {
-                        Text("Transactions", style = MaterialTheme.typography.headlineMedium)
-                        OutlinedTextField(
-                            value = query, onValueChange = { vm.query.value = it }, modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-                            singleLine = true, leadingIcon = { Icon(Icons.Default.Search, null) },
-                            trailingIcon = { if (query.isNotEmpty()) IconButton(onClick = { vm.query.value = "" }) { Icon(Icons.Default.Close, "Clear") } },
-                            placeholder = { Text("Merchant, amount, ref, or a question") },
-                        )
+                    Column(Modifier.padding(horizontal = Space.screen).padding(top = 8.dp)) {
+                        ScreenHeader("Transactions", if (st.loading) "Loading…" else "${st.items.size} transactions · net ${money(st.totalMinor)} out") {
+                            CircleIconButton(MLIcons.tune, "Filters and sort", dot = if (filter != TxnFilter.ALL || sort != TxnSort.NEWEST) fin.brand else null) { sheet = true }
+                        }
+                        MLSearchField(query, { vm.query.value = it }, "Merchant, amount, reference or a question", Modifier.padding(top = 12.dp))
                         if (st.interpretation.isNotEmpty()) Text("Understood as: " + st.interpretation.joinToString("; "),
-                            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(top = 4.dp))
-                        PeriodChips(period, { vm.period.value = it })
-                        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            TxnFilter.values().forEach { f -> FilterChip(selected = f == filter, onClick = { vm.filter.value = f }, label = { Text(f.label) }) }
+                            style = MaterialTheme.typography.bodySmall, color = fin.brand, modifier = Modifier.padding(top = 6.dp, start = 6.dp))
+                        Row(Modifier.padding(top = 12.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            PeriodPill(period) { vm.period.value = it }
+                            TxnFilter.values().forEach { f -> MLChip(f.label, f == filter) { vm.filter.value = f } }
                         }
                         val c = cat
-                        if (c != null) {
-                            FilterChip(selected = true, onClick = { vm.category.value = null }, label = { Text("Category: ${vm.repo.categoryName(c, st.custom)}  ✕") })
-                        }
-                        Text("${st.items.size} transactions · net ${money(st.totalMinor)} out", style = MaterialTheme.typography.bodySmall,
-                            color = fin.muted, modifier = Modifier.padding(vertical = 6.dp))
+                        if (c != null) MLChip("Category: ${vm.repo.categoryName(c, st.custom)}", true, Modifier.padding(top = 8.dp), icon = MLIcons.close) { vm.category.value = null }
                     }
                 }
-                var lastDay = ""
-                st.items.forEach { t ->
-                    val day = fmtDayYear(t.txnTime)
-                    if (day != lastDay) {
-                        lastDay = day
-                        item(key = "d_$day") { Text(day, style = MaterialTheme.typography.labelMedium, color = fin.muted, modifier = Modifier.padding(start = 16.dp, top = 12.dp, bottom = 2.dp)) }
+                if (st.loading) item { Box(Modifier.padding(horizontal = Space.screen)) { SkeletonRows(8) } }
+                else if (items.isEmpty()) item {
+                    EmptyState("Nothing matches", "Try a longer period, another filter, or clear the search.", icon = MLIcons.search,
+                        action = "Show everything", onAction = { vm.query.value = ""; vm.filter.value = TxnFilter.ALL; vm.category.value = null; vm.period.value = com.moneylens.core.Period.LIFETIME })
+                }
+                if (byDate) {
+                    val groups = items.groupBy { fmtDayYear(it.txnTime) }
+                    groups.forEach { (day, rows) ->
+                        stickyHeader(key = "d_$day") {
+                            val out = rows.filter { it.direction == "DEBIT" && !it.isLinkedDuplicate && !it.excluded }.sumOf { it.amountMinor }
+                            val inn = rows.filter { it.direction == "CREDIT" && !it.isLinkedDuplicate && !it.excluded }.sumOf { it.amountMinor }
+                            Row(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.background.copy(alpha = 0.96f))
+                                .padding(horizontal = Space.screen, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(day, style = MaterialTheme.typography.labelLarge, color = fin.muted, modifier = Modifier.weight(1f))
+                                if (inn > 0) Text("+" + money(inn) + "  ", style = MaterialTheme.typography.labelMedium.merge(NumberStyle), color = fin.income)
+                                if (out > 0) Text("−" + money(out), style = MaterialTheme.typography.labelMedium.merge(NumberStyle), color = fin.muted)
+                            }
+                        }
+                        items(rows, key = { it.id }) { t ->
+                            TxnRow(t, vm.repo.categoryName(t.categoryId, st.custom)) { if (twoPane) { selected = t.id } else { open(Routes.detail(t.id)) } }
+                        }
                     }
-                    item(key = t.id) {
+                } else {
+                    items(items, key = { it.id }) { t ->
                         TxnRow(t, vm.repo.categoryName(t.categoryId, st.custom)) { if (twoPane) { selected = t.id } else { open(Routes.detail(t.id)) } }
                     }
                 }
-                if (!st.loading && st.items.isEmpty()) item {
-                    Text("Nothing matches. Try a longer period or clear filters.", color = fin.muted, modifier = Modifier.padding(16.dp))
-                }
-                item { Spacer(Modifier.height(80.dp)) }
             }
-            FloatingActionButton(onClick = { adding = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp)) {
-                Icon(Icons.Default.Add, "Add manually")
-            }
+            ExtendedFloatingActionButton(
+                onClick = { adding = true }, modifier = Modifier.align(Alignment.BottomEnd).padding(18.dp),
+                containerColor = fin.brand, contentColor = androidx.compose.ui.graphics.Color(0xFF00281E),
+                icon = { Icon(MLIcons.add, null) }, text = { Text("Add", style = MaterialTheme.typography.labelLarge) },
+            )
         }
     }
 
     Box(Modifier.statusBarsPadding()) {
         if (twoPane) {
             Row(Modifier.fillMaxSize()) {
-                list(Modifier.weight(0.45f).fillMaxHeight())
-                VerticalDivider()
-                Box(Modifier.weight(0.55f).fillMaxHeight()) {
+                list(Modifier.weight(0.46f).fillMaxHeight())
+                VerticalDivider(color = fin.stroke)
+                Box(Modifier.weight(0.54f).fillMaxHeight()) {
                     val id = selected
-                    if (id == null) Text("Select a transaction", color = fin.muted, modifier = Modifier.align(Alignment.Center))
+                    if (id == null) EmptyState("Pick a transaction", "Its details, category and source message appear here.", Modifier.align(Alignment.Center), icon = MLIcons.receiptLong)
                     else DetailScreen(back = { selected = null }, open = open, paneId = id)
                 }
             }
         } else list(Modifier.fillMaxSize())
     }
     if (adding) ManualEntryDialog(onDismiss = { adding = false })
+    if (sheet) ModalBottomSheet(onDismissRequest = { sheet = false }, containerColor = MaterialTheme.colorScheme.surfaceContainer) {
+        Column(Modifier.padding(horizontal = 22.dp).padding(bottom = 28.dp).navigationBarsPadding()) {
+            Text("Filters and sort", style = MaterialTheme.typography.titleLarge)
+            Text("SHOW", style = MaterialTheme.typography.labelSmall, color = fin.muted, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+            FlowChips { TxnFilter.values().forEach { f -> MLChip(f.label, f == filter) { vm.filter.value = f } } }
+            Text("SORT", style = MaterialTheme.typography.labelSmall, color = fin.muted, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+            FlowChips { TxnSort.values().forEach { o -> MLChip(o.label, o == sort) { sort = o } } }
+            Text("PERIOD", style = MaterialTheme.typography.labelSmall, color = fin.muted, modifier = Modifier.padding(top = 18.dp, bottom = 8.dp))
+            FlowChips {
+                listOf(com.moneylens.core.Period.THIS_MONTH, com.moneylens.core.Period.LAST_MONTH, com.moneylens.core.Period.LAST_3_MONTHS,
+                    com.moneylens.core.Period.LAST_6_MONTHS, com.moneylens.core.Period.FINANCIAL_YEAR, com.moneylens.core.Period.LIFETIME)
+                    .forEach { p -> MLChip(p.label, p == period) { vm.period.value = p } }
+            }
+            Spacer(Modifier.height(20.dp))
+            PrimaryButton("Done") { sheet = false }
+        }
+    }
 }
 
 /** Manual entry for cash spends or anything SMS did not capture. */

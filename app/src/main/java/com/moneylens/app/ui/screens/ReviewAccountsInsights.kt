@@ -2,6 +2,8 @@ package com.moneylens.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -189,39 +191,50 @@ private fun CompareLine(tag: String, name: String, time: String, ref: String?, s
 }
 
 // ============================================================ Accounts
+private fun typeGroup(type: String): String = when (type) {
+    "SAVINGS_OR_CURRENT" -> "Bank accounts"
+    "CREDIT_CARD", "DEBIT_CARD", "CARD_UNKNOWN" -> "Cards"
+    "WALLET" -> "Wallets"
+    "LOAN" -> "Loans"
+    "INVESTMENT" -> "Investments"
+    else -> "Other"
+}
+
 @Composable
 fun AccountsScreen(open: (String) -> Unit, vm: AccountsViewModel = hiltViewModel()) {
     val rows by vm.rows.collectAsStateWithLifecycle()
     var editing by remember { mutableStateOf<AccountEntity?>(null) }
     val fin = LocalFin.current
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Text("Accounts", style = MaterialTheme.typography.headlineMedium)
-            Text("Detected automatically from your bank alerts. Balances are as last reported in an SMS, not live bank balances.",
-                style = MaterialTheme.typography.bodySmall, color = fin.muted)
-        }
-        if (rows.isEmpty()) item { Text("No accounts detected yet. They appear after the first bank alert is read.", color = fin.muted) }
-        items(rows, key = { it.account.id }) { r ->
-            val a = r.account
-            AppCard(Modifier.fillMaxWidth(), onClick = { open(Routes.txns(account = a.id, period = "LIFETIME")) }) {
-                Column(Modifier.padding(16.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(a.displayName ?: "${a.institution} XX${a.mask}", style = MaterialTheme.typography.titleMedium)
-                            Text("${a.institution} · XX${a.mask} · ${typeLabel(a.type)}" + (if (a.isDemo) " · DEMO" else ""), style = MaterialTheme.typography.bodySmall, color = fin.muted)
-                        }
-                        TextButton(onClick = { editing = a }) { Text("Edit") }
-                    }
-                    val bal = a.lastBalanceMinor
-                    if (bal != null && a.lastBalanceAt != null) {
-                        Text("Last reported balance ${money(bal)}", style = MaterialTheme.typography.bodyLarge.merge(NumberStyle))
-                        Text("as stated in an alert on ${fmtDayYear(a.lastBalanceAt)}; not verified against a statement", style = MaterialTheme.typography.bodySmall, color = fin.muted)
-                    }
-                    a.availableCreditMinor?.let { Text("Available credit reported: ${money(it)}", style = MaterialTheme.typography.bodySmall) }
-                    Spacer(Modifier.height(6.dp))
-                    Text("This month: in ${money(r.inflow)} · out ${money(r.outflow)} · ${r.count} transactions", style = MaterialTheme.typography.bodySmall)
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val cols = if (maxWidth > 700.dp) 2 else 1
+        LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            item {
+                com.moneylens.app.ui.components.ScreenHeader("Accounts", "Found automatically from your bank alerts")
+                Row(Modifier.padding(top = 10.dp).clip(com.moneylens.app.ui.theme.Radius.md).background(fin.info.copy(alpha = 0.10f)).padding(12.dp), verticalAlignment = Alignment.Top) {
+                    Icon(com.moneylens.app.ui.theme.MLIcons.info, null, tint = fin.info, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Balances are as last stated in an SMS, not live bank balances. They're shown with the date they were reported.",
+                        style = MaterialTheme.typography.bodySmall, color = fin.muted)
                 }
             }
+            if (rows.isEmpty()) item {
+                com.moneylens.app.ui.components.EmptyState("No accounts yet", "Accounts appear after the first bank, card or wallet alert is read.",
+                    icon = com.moneylens.app.ui.theme.MLIcons.accountBalanceWallet, action = "Import history", onAction = { open("import") })
+            }
+            rows.groupBy { typeGroup(it.account.type) }.forEach { (group, rs) ->
+                item(key = "g_$group") {
+                    Text(group, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 10.dp))
+                }
+                rs.chunked(cols).forEach { chunk ->
+                    item(key = "a_" + chunk.joinToString("_") { it.account.id.toString() }) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            chunk.forEach { r -> AccountCard(r, Modifier.weight(1f), open) { editing = r.account } }
+                            if (chunk.size < cols) Spacer(Modifier.weight(1f))
+                        }
+                    }
+                }
+            }
+            item { Spacer(Modifier.height(24.dp)) }
         }
     }
     val e = editing
@@ -243,6 +256,63 @@ fun AccountsScreen(open: (String) -> Unit, vm: AccountsViewModel = hiltViewModel
     }
 }
 
+@Composable
+private fun AccountCard(r: com.moneylens.app.ui.AccountRow, modifier: Modifier, open: (String) -> Unit, onEdit: () -> Unit) {
+    val fin = LocalFin.current
+    val a = r.account
+    val tint = when (a.type) { "CREDIT_CARD" -> fin.lavender; "LOAN" -> fin.debt; "WALLET" -> fin.warning; "INVESTMENT" -> fin.investment; else -> fin.brand }
+    com.moneylens.app.ui.components.MLCard(modifier, onClick = { open(Routes.txns(account = a.id, period = "LIFETIME")) },
+        brush = androidx.compose.ui.graphics.Brush.linearGradient(listOf(tint.copy(alpha = 0.10f), fin.card, fin.card))) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(46.dp).clip(com.moneylens.app.ui.theme.Radius.sm).background(tint.copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                Text(a.institution.split(" ").filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1) }.uppercase(),
+                    style = MaterialTheme.typography.titleMedium, color = tint)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(a.displayName ?: a.institution, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("•••• ${a.mask}", style = MaterialTheme.typography.bodySmall.merge(com.moneylens.app.ui.theme.NumberStyle), color = fin.muted)
+                    com.moneylens.app.ui.components.StatusPill(typeLabel(a.type), tint)
+                    if (a.isDemo) com.moneylens.app.ui.components.StatusPill("Demo", fin.warning)
+                }
+            }
+            com.moneylens.app.ui.components.CircleIconButton(com.moneylens.app.ui.theme.MLIcons.tune, "Edit account", onClick = onEdit)
+        }
+        val bal = a.lastBalanceMinor
+        Spacer(Modifier.height(14.dp))
+        if (bal != null && a.lastBalanceAt != null) {
+            Text("Last reported balance", style = MaterialTheme.typography.labelMedium, color = fin.muted)
+            Text(money(bal), style = MaterialTheme.typography.headlineMedium.merge(com.moneylens.app.ui.theme.NumberStyle))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(com.moneylens.app.ui.theme.MLIcons.history, null, tint = fin.muted, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Text("Stated in an alert on ${fmtDayYear(a.lastBalanceAt)} · not verified against a statement", style = MaterialTheme.typography.bodySmall, color = fin.muted)
+            }
+        } else {
+            Text("No balance reported in alerts yet", style = MaterialTheme.typography.bodyMedium, color = fin.muted)
+        }
+        a.availableCreditMinor?.let { Text("Available credit reported: ${money(it)}", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 4.dp)) }
+        androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 12.dp), color = fin.stroke)
+        Text("This month · ${r.count} transaction${if (r.count == 1) "" else "s"}", style = MaterialTheme.typography.labelMedium, color = fin.muted)
+        Spacer(Modifier.height(8.dp))
+        val max = maxOf(r.inflow, r.outflow).coerceAtLeast(1L)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("In", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(34.dp))
+            com.moneylens.app.ui.components.AnimatedBar(r.inflow.toFloat() / max, fin.income, Modifier.weight(1f), height = 8.dp)
+            Text(money(r.inflow), style = MaterialTheme.typography.labelLarge.merge(com.moneylens.app.ui.theme.NumberStyle), color = fin.income,
+                modifier = Modifier.padding(start = 10.dp).width(110.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+        Spacer(Modifier.height(6.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Out", style = MaterialTheme.typography.labelMedium, modifier = Modifier.width(34.dp))
+            com.moneylens.app.ui.components.AnimatedBar(r.outflow.toFloat() / max, fin.expense, Modifier.weight(1f), height = 8.dp)
+            Text(money(r.outflow), style = MaterialTheme.typography.labelLarge.merge(com.moneylens.app.ui.theme.NumberStyle),
+                modifier = Modifier.padding(start = 10.dp).width(110.dp), textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        }
+    }
+}
+
 fun typeLabel(type: String): String = when (type) {
     "SAVINGS_OR_CURRENT" -> "Bank account"
     "CREDIT_CARD" -> "Credit card"
@@ -261,66 +331,187 @@ fun InsightsScreen(open: (String) -> Unit, vm: InsightsViewModel = hiltViewModel
     val st by vm.state.collectAsStateWithLifecycle()
     val period by vm.period.collectAsStateWithLifecycle()
     val fin = LocalFin.current
-    LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(16.dp)) {
-        item {
-            Text("Insights", style = MaterialTheme.typography.headlineMedium)
-            PeriodChips(period, { vm.period.value = it })
-            SectionTitle("Income vs spending · ${period.label} ${st.trendCaption}")
-            AppCard(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    if (st.months.isNotEmpty()) PairBars(st.months, st.monthIncome, st.monthSpend, fin.income, fin.expense, labelEvery = st.labelEvery)
-                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp), modifier = Modifier.padding(top = 8.dp)) {
-                        Legend("Income", fin.income); Legend("Actual spending", fin.expense)
-                    }
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(
+        androidx.compose.ui.graphics.Brush.verticalGradient(listOf(fin.canvasTop, MaterialTheme.colorScheme.background), endY = 900f))) {
+        val wide = maxWidth > 760.dp
+        val header: @Composable () -> Unit = {
+            com.moneylens.app.ui.components.ScreenHeader("Insights", "Where it went, what changed") {
+                com.moneylens.app.ui.components.PeriodPill(period) { vm.period.value = it }
+            }
+        }
+        val compare: @Composable () -> Unit = { CompareCards(st) }
+        val chart: @Composable () -> Unit = {
+            com.moneylens.app.ui.components.SectionHeader("Income vs spending")
+            com.moneylens.app.ui.components.MLCard {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("${period.label} · ${st.trendCaption}", style = MaterialTheme.typography.labelMedium, color = fin.muted, modifier = Modifier.weight(1f))
+                    Legend("Income", fin.income); Spacer(Modifier.width(12.dp)); Legend("Spending", fin.expense)
                 }
-            }
-            SectionTitle("By category group")
-        }
-        val maxParent = st.parents.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
-        items(st.parents, key = { "p_" + it.first }) { (id, v) ->
-            Row(Modifier.fillMaxWidth().clickable { open(Routes.txns(cat = id, period = period.name)) }.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(Categories.name(id))
-                    ProgressBar(v.toFloat() / maxParent, palette[(Categories.parents().indexOfFirst { it.id == id }).coerceAtLeast(0) % palette.size], Modifier.padding(top = 4.dp))
-                }
-                Spacer(Modifier.width(12.dp))
-                Text(money(v), style = MaterialTheme.typography.bodyMedium.merge(NumberStyle))
+                Spacer(Modifier.height(12.dp))
+                if (st.months.isNotEmpty() && (st.monthIncome.any { it > 0 } || st.monthSpend.any { it > 0 }))
+                    PairBars(st.months, st.monthIncome, st.monthSpend, fin.income, fin.expense, labelEvery = st.labelEvery)
+                else com.moneylens.app.ui.components.EmptyState("No activity in this period", "Pick a longer period to see the trend.", icon = com.moneylens.app.ui.theme.MLIcons.insights)
             }
         }
-        item { SectionTitle("Categories") }
-        items(st.categories, key = { "c_" + it.first }) { (id, v) ->
-            Row(Modifier.fillMaxWidth().clickable { open(Routes.txns(cat = id, period = period.name)) }.padding(vertical = 8.dp)) {
-                Text(vm.repo.categoryName(id, st.custom), Modifier.weight(1f))
-                Text(money(v), style = MaterialTheme.typography.bodyMedium.merge(NumberStyle))
-            }
-        }
-        item { SectionTitle("Top merchants") }
-        items(st.merchants, key = { "m_" + it.first }) { (name, v, n) ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
-                Column(Modifier.weight(1f)) { Text(name, maxLines = 1, overflow = TextOverflow.Ellipsis); Text("$n transaction${if (n == 1) "" else "s"}", style = MaterialTheme.typography.bodySmall, color = fin.muted) }
-                Text(money(v), style = MaterialTheme.typography.bodyMedium.merge(NumberStyle))
-            }
-        }
-        item {
-            val s = st.summary
-            if (s != null) {
-                SectionTitle("Cash flow statement · ${period.label}")
-                AppCard(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(16.dp)) {
-                        listOf(
-                            "Total cash in (external)" to s.cashInflowMinor, "Total cash out (external)" to s.cashOutflowMinor,
-                            "Income" to s.incomeMinor, "Actual spending (net of refunds)" to s.netExpenseMinor,
-                            "Investments" to s.investmentsMinor, "Debt servicing" to s.debtServicingMinor, "Insurance" to s.insuranceMinor,
-                            "Payments to people" to s.peopleTransfersMinor, "Money from people" to s.peopleReceiptsMinor,
-                            "Own-account transfers" to s.internalTransfersMinor, "Card bills paid" to s.cardSettlementsMinor,
-                            "Cash withdrawn" to s.cashWithdrawalsMinor, "Net external cash flow" to s.netExternalCashFlowMinor,
-                        ).forEach { (k, v) ->
-                            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp)) { Text(k, Modifier.weight(1f), color = fin.muted); Text(money(v), style = NumberStyle) }
+        val changed: @Composable () -> Unit = {
+            if (st.changes.isNotEmpty()) {
+                com.moneylens.app.ui.components.SectionHeader("What changed")
+                com.moneylens.app.ui.components.MLCard(contentPadding = PaddingValues(vertical = 6.dp)) {
+                    Text("Compared with ${st.previousLabel.lowercase()}", style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+                    st.changes.forEach { (id, now, before) ->
+                        val up = now > before
+                        Row(Modifier.fillMaxWidth().clickable { open(Routes.txns(cat = id, period = period.name)) }.padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically) {
+                            com.moneylens.app.ui.components.CategoryAvatar(id, size = 38.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(vm.repo.categoryName(id, st.custom), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("${money(before)} → ${money(now)}", style = MaterialTheme.typography.bodySmall.merge(NumberStyle), color = fin.muted)
+                            }
+                            Icon(if (up) com.moneylens.app.ui.theme.MLIcons.trendingUp else com.moneylens.app.ui.theme.MLIcons.trendingDown, null,
+                                tint = if (up) fin.expense else fin.income, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text((if (up) "+" else "−") + money(kotlin.math.abs(now - before)), style = MaterialTheme.typography.labelLarge.merge(NumberStyle),
+                                color = if (up) fin.expense else fin.income)
                         }
                     }
                 }
             }
-            Spacer(Modifier.height(40.dp))
+        }
+        val groups: @Composable () -> Unit = {
+            com.moneylens.app.ui.components.SectionHeader("By category group")
+            com.moneylens.app.ui.components.MLCard {
+                if (st.parents.isEmpty()) Text("No spending recorded in this period.", color = fin.muted, style = MaterialTheme.typography.bodyMedium)
+                val total = st.parents.sumOf { it.second }.coerceAtLeast(1L)
+                val maxParent = st.parents.maxOfOrNull { it.second }?.coerceAtLeast(1L) ?: 1L
+                st.parents.forEach { (id, v) ->
+                    Row(Modifier.fillMaxWidth().clip(com.moneylens.app.ui.theme.Radius.sm).clickable { open(Routes.txns(cat = id, period = period.name)) }.padding(vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically) {
+                        com.moneylens.app.ui.components.CategoryAvatar(id, size = 38.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Column(Modifier.weight(1f)) {
+                            Row {
+                                Text(Categories.name(id), style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(money(v), style = MaterialTheme.typography.labelLarge.merge(NumberStyle))
+                            }
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 5.dp)) {
+                                com.moneylens.app.ui.components.AnimatedBar(v.toFloat() / maxParent, com.moneylens.app.ui.components.categoryColor(id), Modifier.weight(1f), height = 7.dp)
+                                Text("  ${v * 100 / total}%", style = MaterialTheme.typography.labelMedium.merge(NumberStyle), color = fin.muted)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val categories: @Composable () -> Unit = {
+            if (st.categories.isNotEmpty()) {
+                com.moneylens.app.ui.components.SectionHeader("Largest categories")
+                com.moneylens.app.ui.components.MLCard(contentPadding = PaddingValues(vertical = 6.dp)) {
+                    st.categories.take(10).forEach { (id, v) ->
+                        Row(Modifier.fillMaxWidth().clickable { open(Routes.txns(cat = id, period = period.name)) }.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            com.moneylens.app.ui.components.CategoryAvatar(id, size = 36.dp)
+                            Spacer(Modifier.width(12.dp))
+                            Text(vm.repo.categoryName(id, st.custom), Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(money(v), style = MaterialTheme.typography.labelLarge.merge(NumberStyle))
+                        }
+                    }
+                }
+            }
+        }
+        val merchants: @Composable () -> Unit = {
+            if (st.merchants.isNotEmpty()) {
+                com.moneylens.app.ui.components.SectionHeader("Top merchants")
+                com.moneylens.app.ui.components.MLCard(contentPadding = PaddingValues(vertical = 6.dp)) {
+                    val max = st.merchants.maxOf { it.second }.coerceAtLeast(1L)
+                    st.merchants.forEachIndexed { i, (name, v, n) ->
+                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 9.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(36.dp).clip(CircleShape).background(palette[i % palette.size].copy(alpha = 0.18f)), contentAlignment = Alignment.Center) {
+                                Text(name.take(1).uppercase(), style = MaterialTheme.typography.titleSmall, color = palette[i % palette.size])
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(Modifier.weight(1f)) {
+                                Row {
+                                    Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                    Text(money(v), style = MaterialTheme.typography.labelLarge.merge(NumberStyle))
+                                }
+                                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                                    com.moneylens.app.ui.components.AnimatedBar(v.toFloat() / max, palette[i % palette.size], Modifier.weight(1f), height = 6.dp)
+                                    Text("  $n txn${if (n == 1) "" else "s"}", style = MaterialTheme.typography.labelSmall, color = fin.muted)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val statement: @Composable () -> Unit = {
+            val s = st.summary
+            if (s != null) {
+                com.moneylens.app.ui.components.SectionHeader("Cash flow statement")
+                com.moneylens.app.ui.components.MLCard {
+                    listOf(
+                        "Total cash in (external)" to s.cashInflowMinor, "Total cash out (external)" to s.cashOutflowMinor,
+                        "Income" to s.incomeMinor, "Actual spending (net of refunds)" to s.netExpenseMinor,
+                        "Investments" to s.investmentsMinor, "Debt servicing" to s.debtServicingMinor, "Insurance" to s.insuranceMinor,
+                        "Payments to people" to s.peopleTransfersMinor, "Money from people" to s.peopleReceiptsMinor,
+                        "Own-account transfers" to s.internalTransfersMinor, "Card bills paid" to s.cardSettlementsMinor,
+                        "Cash withdrawn" to s.cashWithdrawalsMinor,
+                    ).forEach { (k, v) ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) { Text(k, Modifier.weight(1f), color = fin.muted, style = MaterialTheme.typography.bodyMedium); Text(money(v), style = MaterialTheme.typography.bodyMedium.merge(NumberStyle)) }
+                    }
+                    androidx.compose.material3.HorizontalDivider(Modifier.padding(vertical = 8.dp), color = fin.stroke)
+                    Row(Modifier.fillMaxWidth()) {
+                        Text("Net external cash flow", Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                        Text(money(s.netExternalCashFlowMinor), style = MaterialTheme.typography.titleSmall.merge(NumberStyle),
+                            color = if (s.netExternalCashFlowMinor >= 0) fin.income else fin.expense)
+                    }
+                }
+            }
+        }
+        if (wide) {
+            Row(Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 24.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
+                Column(Modifier.weight(1.15f).verticalScroll(rememberScrollState())) { header(); compare(); chart(); groups(); Spacer(Modifier.height(32.dp)) }
+                Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 60.dp)) { changed(); merchants(); categories(); statement(); Spacer(Modifier.height(32.dp)) }
+            }
+        } else {
+            LazyColumn(Modifier.fillMaxSize().statusBarsPadding(), contentPadding = PaddingValues(horizontal = 18.dp, vertical = 8.dp)) {
+                item { header() }
+                item { compare() }
+                item { chart() }
+                item { changed() }
+                item { groups() }
+                item { merchants() }
+                item { categories() }
+                item { statement(); Spacer(Modifier.height(32.dp)) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompareCards(st: com.moneylens.app.ui.InsightsState) {
+    val fin = LocalFin.current
+    val s = st.summary; val p = st.previous
+    Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        listOf(
+            Triple("Spending", s?.netExpenseMinor, p?.netExpenseMinor) to true,
+            Triple("Income", s?.incomeMinor, p?.incomeMinor) to false,
+        ).forEach { (t, lowerIsBetter) ->
+            val (label, now, before) = t
+            com.moneylens.app.ui.components.MLCard(Modifier.weight(1f)) {
+                Text(label, style = MaterialTheme.typography.labelMedium, color = fin.muted)
+                Text(money(now ?: 0), style = MaterialTheme.typography.titleLarge.merge(NumberStyle), maxLines = 1)
+                val ch = com.moneylens.core.FinancialHealth.changePercent(now ?: 0, before)
+                if (ch != null) {
+                    val good = if (lowerIsBetter) ch <= 0 else ch >= 0
+                    Text((if (ch >= 0) "▲ " else "▼ ") + "${kotlin.math.abs(ch)}%", style = MaterialTheme.typography.labelMedium, color = if (good) fin.income else fin.expense)
+                } else Text("No comparison", style = MaterialTheme.typography.labelMedium, color = fin.muted)
+            }
+        }
+        com.moneylens.app.ui.components.MLCard(Modifier.weight(0.8f)) {
+            Text("Saved", style = MaterialTheme.typography.labelMedium, color = fin.muted)
+            Text(s?.savingsRatePercent?.let { "$it%" } ?: "–", style = MaterialTheme.typography.titleLarge.merge(NumberStyle))
+            Text("of income", style = MaterialTheme.typography.labelMedium, color = fin.muted)
         }
     }
 }
