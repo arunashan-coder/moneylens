@@ -73,6 +73,14 @@ fun StatementScreen(back: () -> Unit, vm: StatementViewModel = hiltViewModel()) 
             StatementViewModel.UiState.Reading -> Text("Reading the statement…", color = fin.muted)
             is StatementViewModel.UiState.Failed -> MLCard { Text("Couldn't use this file", style = MaterialTheme.typography.titleMedium); Text(s.message, style = MaterialTheme.typography.bodySmall) }
             is StatementViewModel.UiState.Ready -> Preview(s, vm)
+            is StatementViewModel.UiState.Undone -> MLCard {
+                Text("Statement undone", style = MaterialTheme.typography.titleMedium)
+                Text("${s.report.unverified} verification marks removed, ${s.report.removed} added records removed." +
+                    (if (s.report.keptEdited > 0) " ${s.report.keptEdited} added records kept because you edited them." else "") +
+                    (if (s.report.keptOtherEvidence > 0) " ${s.report.keptOtherEvidence} kept because another statement also confirms them." else "") +
+                    " Records from SMS and your manual entries are never removed.", style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { vm.reset() }) { Text("Done") }
+            }
             is StatementViewModel.UiState.Applied -> MLCard {
                 Text("Statement applied", style = MaterialTheme.typography.titleMedium)
                 Text("${s.verified} transactions marked statement-verified, ${s.added} added for review.", style = MaterialTheme.typography.bodySmall)
@@ -113,23 +121,38 @@ private fun Preview(s: StatementViewModel.UiState.Ready, vm: StatementViewModel)
             Column(Modifier.weight(1f)) { Text("Money out", style = MaterialTheme.typography.labelMedium, color = fin.muted); Text(money(p.parsed.debitsMinor), style = MaterialTheme.typography.titleMedium.merge(NumberStyle)) }
             Column(Modifier.weight(1f)) { Text("Money in", style = MaterialTheme.typography.labelMedium, color = fin.muted); Text(money(p.parsed.creditsMinor), style = MaterialTheme.typography.titleMedium.merge(NumberStyle)) }
         }
-        val bal = p.balance
-        Text(when {
-            bal.checked == 0 -> "Balance check: the statement has no running balance column, so missing rows can't be ruled out."
-            bal.ok -> "Balance check passed: every row's balance follows from the previous one, so no rows are missing from the file."
-            else -> "Balance check: ${bal.breaks.size} place${if (bal.breaks.size == 1) "" else "s"} where the running balance doesn't follow. The file may be missing rows or have been edited."
-        }, style = MaterialTheme.typography.bodySmall, color = if (bal.checked > 0 && !bal.ok) fin.warning else fin.muted, modifier = Modifier.padding(top = 8.dp))
+        val c = p.completeness
+        val verdictColor = when (c.verdict) {
+            com.moneylens.core.statement.StatementCompleteness.Verdict.VERIFIED_COMPLETE -> fin.income
+            com.moneylens.core.statement.StatementCompleteness.Verdict.INCONSISTENT -> fin.warning
+            else -> fin.muted
+        }
+        StatusPill(when (c.verdict) {
+            com.moneylens.core.statement.StatementCompleteness.Verdict.VERIFIED_COMPLETE -> "Complete: checked against the statement's own figures"
+            com.moneylens.core.statement.StatementCompleteness.Verdict.CONSISTENT_UNVERIFIED -> "Consistent, completeness not verified"
+            com.moneylens.core.statement.StatementCompleteness.Verdict.INCONSISTENT -> "Doesn't add up"
+            com.moneylens.core.statement.StatementCompleteness.Verdict.NO_BALANCE -> "No running balance"
+        }, verdictColor, Modifier.padding(top = 8.dp))
+        Text(c.message, style = MaterialTheme.typography.bodySmall, color = if (c.verdict == com.moneylens.core.statement.StatementCompleteness.Verdict.INCONSISTENT) fin.warning else fin.muted, modifier = Modifier.padding(top = 6.dp))
+        var showChecks by remember(p) { mutableStateOf(false) }
+        TextButton(onClick = { showChecks = !showChecks }) { Text(if (showChecks) "Hide checks" else "Show each check") }
+        if (showChecks) c.checks.forEach { ck ->
+            Text("${when (ck.status) { com.moneylens.core.statement.StatementCompleteness.Status.PASS -> "✓"; com.moneylens.core.statement.StatementCompleteness.Status.FAIL -> "✗"; else -> "–" }} ${ck.name}: ${ck.detail}",
+                style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(vertical = 2.dp))
+        }
+        if (p.otherSheets.isNotEmpty()) Text("Read the sheet \"${p.sheet}\". Other sheets (${p.otherSheets.joinToString()}) had no transactions and were skipped.", style = MaterialTheme.typography.bodySmall, color = fin.muted)
         if (p.parsed.skipped.isNotEmpty()) Text("${p.parsed.skipped.size} row${if (p.parsed.skipped.size == 1) "" else "s"} skipped (headers, totals or rows without an amount).", style = MaterialTheme.typography.bodySmall, color = fin.muted)
         if (p.repeatedRows > 0) Text("${p.repeatedRows} row${if (p.repeatedRows == 1) " appears" else "s appear"} twice in the file. Both copies are kept, as they may be genuine repeat payments.", style = MaterialTheme.typography.bodySmall, color = fin.warning)
     }
 
     MLCard(Modifier.fillMaxWidth()) {
         Text("Matched to SMS: ${r.matched.size} of ${p.parsed.lines.size} (${r.coveragePercent}%)", style = MaterialTheme.typography.titleMedium)
-        Text("${r.confident.size} confident (same amount, direction and date or reference). ${r.uncertain.size} need a look.", style = MaterialTheme.typography.bodySmall, color = fin.muted)
+        Text("${r.confident.size} confirmed (same account, amount, direction and date or reference, with no other close candidate). ${r.uncertain.size} suggested: these are never verified unless you tick the box below.",
+            style = MaterialTheme.typography.bodySmall, color = fin.muted)
         if (r.uncertain.isNotEmpty()) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(includeUncertain, { includeUncertain = it })
-                Text("Also mark the ${r.uncertain.size} uncertain matches as verified", style = MaterialTheme.typography.bodySmall)
+                Text("I've checked them: also mark the ${r.uncertain.count { it.txn.currency == "INR" }} suggested rupee matches as verified", style = MaterialTheme.typography.bodySmall)
             }
             r.uncertain.take(if (showAll) 200 else 5).forEach { m ->
                 Text("${m.line.date.format(dayFmt)} · ${money(m.line.amountMinor)} · ${m.line.description.take(40)}  ↔  ${m.txn.name.take(30)} (${m.confidence}%: ${m.reasons.joinToString()})",
@@ -169,7 +192,18 @@ private fun Preview(s: StatementViewModel.UiState.Ready, vm: StatementViewModel)
     }
     if (!showAll && (r.uncertain.size > 5 || r.missingFromSms.size > 8 || r.notInStatement.size > 5)) TextButton(onClick = { showAll = true }) { Text("Show every row") }
 
-    val verifyN = r.confident.size + if (includeUncertain) r.uncertain.size else 0
-    PrimaryButton("Verify $verifyN and add ${add.size}") { vm.apply(includeUncertain, add) }
+    p.alreadyImported?.let { prev ->
+        MLCard(Modifier.fillMaxWidth()) {
+            Text("This file is already applied", style = MaterialTheme.typography.titleMedium, color = fin.warning)
+            Text("It was applied on ${java.time.Instant.ofEpochMilli(prev.importedAt).atZone(java.time.ZoneId.systemDefault()).toLocalDate().format(dayFmt)}. Applying it again would change nothing, so it's blocked. Undo the earlier import first if you want to re-apply it.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+    }
+    if (p.overlapping.isNotEmpty()) Text("This statement overlaps ${p.overlapping.size} earlier statement(s) for this account. Rows already recorded match the existing records, so nothing is counted twice.",
+        style = MaterialTheme.typography.bodySmall, color = fin.muted)
+    if (p.accountId == null) Text("Choose the account this statement belongs to (step 1) to verify or add transactions. With \"Not sure\", matches are shown only as suggestions, because the same amount can appear in several accounts.",
+        style = MaterialTheme.typography.bodySmall, color = fin.warning)
+    val verifyN = r.confident.size + if (includeUncertain) r.uncertain.count { it.txn.currency == "INR" } else 0
+    PrimaryButton("Verify $verifyN and add ${add.size}", enabled = p.canApply) { vm.apply(includeUncertain, add) }
     Text("You can undo this later from Previous statements.", style = MaterialTheme.typography.bodySmall, color = fin.muted)
 }

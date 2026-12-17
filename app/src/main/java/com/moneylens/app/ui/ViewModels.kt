@@ -559,6 +559,7 @@ class StatementViewModel @Inject constructor(val repo: FinanceRepository, @Appli
         data class Failed(val message: String) : UiState
         data class Ready(val preview: FinanceRepository.StatementPreview) : UiState
         data class Applied(val importId: Long, val verified: Int, val added: Int) : UiState
+        data class Undone(val report: FinanceRepository.UndoReport) : UiState
     }
     val accounts = repo.observeAccounts().map { l -> l.filter { !it.isDemo } }.stateIn(this, emptyList())
     val imports = repo.statementImports().stateIn(this, emptyList())
@@ -590,10 +591,11 @@ class StatementViewModel @Inject constructor(val repo: FinanceRepository, @Appli
 
     fun apply(includeUncertain: Boolean, addLines: Set<Int>) = viewModelScope.launch {
         val p = (state.value as? UiState.Ready)?.preview ?: return@launch
-        val id = repo.commitStatement(p, includeUncertain, addLines)
-        state.value = UiState.Applied(id, p.result.confident.size + if (includeUncertain) p.result.uncertain.size else 0, addLines.size)
+        state.value = runCatching { repo.commitStatement(p, includeUncertain, addLines) }.fold(
+            { id -> UiState.Applied(id, p.result.confident.size + if (includeUncertain) p.result.uncertain.count { it.txn.currency == "INR" } else 0, addLines.size) },
+            { e -> UiState.Failed(e.message ?: "The statement couldn't be applied. Nothing was changed.") })
     }
 
-    fun undo(importId: Long) = viewModelScope.launch { repo.undoStatement(importId); if ((state.value as? UiState.Applied)?.importId == importId) state.value = UiState.Idle }
+    fun undo(importId: Long) = viewModelScope.launch { state.value = UiState.Undone(repo.undoStatement(importId)) }
     fun reset() { state.value = UiState.Idle }
 }

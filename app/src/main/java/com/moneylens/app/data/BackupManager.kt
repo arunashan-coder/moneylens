@@ -16,8 +16,8 @@ import org.json.JSONObject
 class BackupManager(private val db: AppDatabase, private val prefs: Prefs, private val filesDir: java.io.File) {
 
     companion object {
-        /** Database schema this build writes. Restore accepts backups from schema 1 (V7–V25) and 2. */
-        const val DB_VERSION = 2
+        /** Database schema this build writes. Restore accepts backups from schema 1 (V7–V25), 2 (0.11.26–0.11.33) and 3. */
+        const val DB_VERSION = 3
         const val PAYLOAD_FORMAT = "moneylens-backup"
         /** Automatic safety copies kept before destructive restores. */
         const val SAFETY_KEEP = 3
@@ -65,6 +65,7 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs, priva
             root.put("categories", JSONArray().apply { db.knowledge().categories().forEach { put(Codec.category(it)) } })
             root.put("audit", JSONArray().apply { db.logs().allAudit().forEach { put(Codec.audit(it)) } })
             root.put("statementImports", JSONArray().apply { db.statements().all().forEach { put(Codec.statementImport(it)) } })
+            root.put("statementLinks", JSONArray().apply { db.statements().allLinks().forEach { put(Codec.statementLink(it)) } })
         }
         // Only non-sensitive facts go in the readable header.
         val meta = JSONObject().put("app", "MoneyLens").put("formatVersion", BackupCrypto.FORMAT_VERSION).put("dbVersion", DB_VERSION)
@@ -133,18 +134,22 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs, priva
         val rules = arr(r, "rules").map { Codec.rule(it) }
         val cats = arr(r, "categories").map { Codec.category(it) }
         val audit = arr(r, "audit").map { Codec.audit(it) }
+        val links = (r.optJSONArray("statementLinks")?.let { a -> (0 until a.length()).map { Codec.statementLink(a.getJSONObject(it)) } })
         val imports = (r.optJSONArray("statementImports")?.let { a -> (0 until a.length()).map { Codec.statementImport(a.getJSONObject(it)) } }) ?: emptyList()
         try { db.withTransaction {
             db.transactions().deleteAll(); db.sources().deleteAll(); db.accounts().deleteAll()
             db.knowledge().deleteAllOverrides(); db.knowledge().deleteAllRules(); db.knowledge().deleteAllCategories()
-            db.logs().deleteAllAudit(); db.statements().deleteAll()
+            db.logs().deleteAllAudit(); db.statements().deleteAll(); db.statements().deleteAllLinks()
             db.accounts().insertAll(accounts)
             db.statements().insertAll(imports)
+            if (links != null) db.statements().insertAllLinks(links)
             db.transactions().insertAll(txns)
             db.sources().insertAll(sources)
             db.knowledge().insertOverrides(overrides)
             db.knowledge().insertRules(rules)
             db.knowledge().insertCategories(cats)
+            // A schema-2 backup has no link rows: derive them from the transactions, as the 2→3 migration does.
+            if (links == null) db.statements().backfillLinks()
             db.logs().insertAudit(audit + AuditEntity(transactionId = null, action = "RESTORED",
                 detail = "Restored ${txns.size} transactions from a backup made ${r.optString("createdAt")} [restore-id:$restoreId]", at = System.currentTimeMillis()))
         } } catch (e: Throwable) {
@@ -259,14 +264,23 @@ internal object Codec {
         statementVerifiedAt = o.lng("statementVerifiedAt"), statementImportId = o.lng("statementImportId"),
     )
 
+    fun statementLink(l: StatementLinkEntity) = JSONObject().put("id", l.id).put("importId", l.importId).put("transactionId", l.transactionId)
+        .put("kind", l.kind).put("at", l.at)
+
+    fun statementLink(o: JSONObject) = StatementLinkEntity(o.getLong("id"), o.getLong("importId"), o.getLong("transactionId"),
+        o.getString("kind").also { require(it == "VERIFIED" || it == "ADDED") { "bad link kind" } }, o.getLong("at"))
+
     fun statementImport(i: StatementImportEntity) = JSONObject().put("id", i.id).nn("accountId", i.accountId).put("label", i.label)
         .put("importedAt", i.importedAt).put("fromDay", i.fromDay).put("toDay", i.toDay).put("lines", i.lines).put("matched", i.matched)
         .put("added", i.added).put("debitsMinor", i.debitsMinor).put("creditsMinor", i.creditsMinor)
         .put("balanceOk", i.balanceOk?.let { if (it) 1 else 0 } ?: -1).nn("undoneAt", i.undoneAt)
+        .nn("fileHash", i.fileHash).nn("sheetName", i.sheetName).nn("completeness", i.completeness)
+        .nn("openingMinor", i.openingMinor).nn("closingMinor", i.closingMinor)
 
     fun statementImport(o: JSONObject) = StatementImportEntity(o.getLong("id"), o.lng("accountId"), o.getString("label"), o.getLong("importedAt"),
         o.getLong("fromDay"), o.getLong("toDay"), o.getInt("lines"), o.getInt("matched"), o.getInt("added"), o.getLong("debitsMinor"),
-        o.getLong("creditsMinor"), when (o.optInt("balanceOk", -1)) { 1 -> true; 0 -> false; else -> null }, o.lng("undoneAt"))
+        o.getLong("creditsMinor"), when (o.optInt("balanceOk", -1)) { 1 -> true; 0 -> false; else -> null }, o.lng("undoneAt"),
+        o.str("fileHash"), o.str("sheetName"), o.str("completeness"), o.lng("openingMinor"), o.lng("closingMinor"))
 
     fun source(m: SourceMessageEntity) = JSONObject().put("id", m.id).put("fingerprint", m.fingerprint).nn("contentHash", m.contentHash)
         .nn("sender", m.sender).put("receivedAt", m.receivedAt).put("kind", m.kind).nn("body", m.body).put("status", m.status)

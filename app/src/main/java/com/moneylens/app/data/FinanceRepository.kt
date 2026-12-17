@@ -359,7 +359,7 @@ class FinanceRepository(
         return id
     }
 
-    // ---------- Statement reconciliation (V26): everything happens on the phone ----------
+    // ---------- Statement reconciliation: everything happens on the phone; statement rows are not stored ----------
     data class StatementPreview(
         val label: String,
         val accountId: Long?,
@@ -368,15 +368,26 @@ class FinanceRepository(
         val balance: com.moneylens.core.statement.StatementParser.BalanceCheck,
         val repeatedRows: Int,
         val result: com.moneylens.core.statement.StatementMatcher.Result,
-    )
+        val completeness: com.moneylens.core.statement.StatementCompleteness.Report,
+        val facts: com.moneylens.core.statement.StatementCompleteness.Facts,
+        val sheet: String,
+        val otherSheets: List<String>,
+        val fileHash: String,
+        /** Set when this exact file is already applied (and not undone): applying again is refused. */
+        val alreadyImported: StatementImportEntity?,
+        /** Earlier, still-applied imports for this account whose dates overlap this statement. */
+        val overlapping: List<StatementImportEntity>,
+    ) {
+        /** Verification and additions need a specific account; "all accounts" is for discovery only. */
+        val canApply get() = accountId != null && alreadyImported == null
+    }
 
     /** Reads and matches a statement without changing anything. */
     suspend fun previewStatement(bytes: ByteArray, fileName: String, accountId: Long?): StatementPreview {
-        val rows = com.moneylens.core.statement.StatementReader.read(bytes, fileName)
-        val mapping = com.moneylens.core.statement.StatementParser.detect(rows)
-            ?: throw com.moneylens.core.statement.StatementReader.Unsupported("Couldn't find the Date and Amount columns. Check that the file is a transaction statement.")
-        val parsed = com.moneylens.core.statement.StatementParser.parse(rows, mapping)
-        if (parsed.lines.isEmpty()) throw com.moneylens.core.statement.StatementReader.Unsupported("No transaction rows were found.")
+        val sheets = com.moneylens.core.statement.StatementReader.readSheets(bytes, fileName)
+        val chosen = com.moneylens.core.statement.StatementParser.choose(sheets)
+            ?: throw com.moneylens.core.statement.StatementReader.Unsupported("Couldn't find the Date and Amount columns in any sheet. Check that the file is a transaction statement.")
+        val parsed = chosen.parsed
         val account = accountId?.let { id -> db.accounts().all().firstOrNull { it.id == id } }
         val card = account?.type == "CREDIT_CARD" || account?.type == "CARD_UNKNOWN"
         val zone = java.time.ZoneId.systemDefault()
@@ -385,32 +396,47 @@ class FinanceRepository(
         val txns = db.statements().txnsBetween(accountId, from, to).map {
             com.moneylens.core.statement.StatementMatcher.Txn(it.id.toString(),
                 java.time.Instant.ofEpochMilli(it.txnTime).atZone(zone).toLocalDate(), it.amountMinor,
-                // On a card statement a purchase is a debit to the card; the app records it as DEBIT too.
                 it.direction == "DEBIT", it.reference, it.merchantName ?: it.merchantRaw ?: "",
-                !it.excluded && !it.isLinkedDuplicate && it.status != "FAILED")
+                !it.excluded && !it.isLinkedDuplicate && it.status != "FAILED", it.currency)
         }
-        return StatementPreview(fileName, accountId, card, parsed,
-            com.moneylens.core.statement.StatementParser.checkBalances(parsed, card),
+        val balance = com.moneylens.core.statement.StatementParser.checkBalances(parsed, card)
+        val facts = com.moneylens.core.statement.StatementCompleteness.facts(chosen.rows, parsed)
+        val hash = java.security.MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+        val overlapping = if (accountId == null) emptyList() else db.statements().all().filter {
+            it.undoneAt == null && it.accountId == accountId && it.fileHash != hash &&
+                it.fromDay <= parsed.to!!.toEpochDay() && it.toDay >= parsed.from!!.toEpochDay()
+        }
+        return StatementPreview(fileName, accountId, card, parsed, balance,
             com.moneylens.core.statement.StatementParser.repeatedRows(parsed).size,
-            com.moneylens.core.statement.StatementMatcher.match(parsed.lines, txns))
+            com.moneylens.core.statement.StatementMatcher.match(parsed.lines, txns, accountSpecific = accountId != null),
+            com.moneylens.core.statement.StatementCompleteness.evaluate(parsed, balance, facts, account?.mask, card), facts,
+            chosen.sheet, chosen.otherSheets, hash, db.statements().activeByHash(hash), overlapping)
     }
 
     /**
-     * Applies a previewed statement: marks matched transactions statement-verified and adds the chosen missing lines,
-     * flagged for review. Returns the import id; [undoStatement] reverses all of it.
+     * Applies a previewed statement in one database transaction: records evidence links for confirmed matches
+     * (and suggested ones only if the user ticked them), and adds the chosen missing lines flagged for review.
+     * Either everything is applied or nothing is. Returns the import id; [undoStatement] reverses it.
      */
-    suspend fun commitStatement(p: StatementPreview, includeUncertain: Boolean, addLines: Set<Int>): Long = db.withTransaction {
+    suspend fun commitStatement(p: StatementPreview, includeUncertain: Boolean, addLines: Set<Int>, failForTest: Boolean = false): Long = db.withTransaction {
+        require(p.accountId != null) { "Choose the account this statement belongs to before applying it." }
+        require(db.statements().activeByHash(p.fileHash) == null) { "This file has already been applied." }
         val n = now()
         val zone = java.time.ZoneId.systemDefault()
-        val account = p.accountId?.let { id -> db.accounts().all().firstOrNull { it.id == id } }
-        val verify = (p.result.confident + if (includeUncertain) p.result.uncertain else emptyList())
+        val account = db.accounts().all().firstOrNull { it.id == p.accountId }
+        val verify = (p.result.confident + if (includeUncertain) p.result.uncertain.filter { it.txn.currency == "INR" } else emptyList())
         val toAdd = p.result.missingFromSms.filter { it.index in addLines }
         val importId = db.statements().insert(StatementImportEntity(accountId = p.accountId, label = p.label, importedAt = n,
             fromDay = p.parsed.from!!.toEpochDay(), toDay = p.parsed.to!!.toEpochDay(), lines = p.parsed.lines.size,
             matched = verify.size, added = toAdd.size, debitsMinor = p.parsed.debitsMinor, creditsMinor = p.parsed.creditsMinor,
-            balanceOk = if (p.balance.checked == 0) null else p.balance.ok))
-        db.statements().markVerified(verify.map { it.txn.id.toLong() }, n, importId)
-        for (l in toAdd) {
+            balanceOk = if (p.balance.checked == 0) null else p.balance.ok, fileHash = p.fileHash, sheetName = p.sheet,
+            completeness = p.completeness.verdict.name, openingMinor = p.facts.opening, closingMinor = p.facts.closing))
+        val ids = verify.map { it.txn.id.toLong() }
+        db.statements().markVerified(ids, n, importId)
+        val links = ArrayList<StatementLinkEntity>()
+        ids.forEach { links += StatementLinkEntity(importId = importId, transactionId = it, kind = "VERIFIED", at = n) }
+        for ((k, l) in toAdd.withIndex()) {
+            if (failForTest && k == toAdd.size - 1) throw IllegalStateException("Simulated failure while applying a statement")
             val type = com.moneylens.core.statement.StatementGuess.type(l)
             val id = t.insert(TransactionEntity(
                 accountId = p.accountId, institution = account?.institution, accountMask = account?.mask, accountType = account?.type ?: "UNKNOWN",
@@ -424,20 +450,53 @@ class FinanceRepository(
                 tags = "", context = null, userEdited = false, source = "STATEMENT", isDemo = false, senderId = null, parserVersion = 0,
                 createdAt = n, updatedAt = n, statementVerifiedAt = n, statementImportId = importId,
             ))
+            links += StatementLinkEntity(importId = importId, transactionId = id, kind = "ADDED", at = n)
             audit(id, "CREATED", "From statement import $importId")
         }
-        audit(null, "STATEMENT_IMPORT", "import=$importId lines=${p.parsed.lines.size} verified=${verify.size} added=${toAdd.size}")
+        db.statements().insertLinks(links)
+        audit(null, "STATEMENT_IMPORT", "import=$importId lines=${p.parsed.lines.size} verified=${verify.size} added=${toAdd.size} completeness=${p.completeness.verdict}")
         DataEvents.bump()
         importId
     }
 
-    suspend fun undoStatement(importId: Long) = db.withTransaction {
-        val imp = db.statements().get(importId) ?: return@withTransaction
-        db.statements().clearVerified(importId)
-        val removed = db.statements().deleteCreated(importId)
+    data class UndoReport(val unverified: Int, val removed: Int, val keptEdited: Int, val keptOtherEvidence: Int)
+
+    /**
+     * Reverses one import. Touches only what this import did: its own evidence links, and transactions it created.
+     * A transaction this import created is kept if another statement also confirms it (provenance moves to that
+     * statement) or if you edited it (it is kept as your record). SMS-derived and manual records are never deleted.
+     */
+    suspend fun undoStatement(importId: Long): UndoReport = db.withTransaction {
+        val imp = db.statements().get(importId) ?: return@withTransaction UndoReport(0, 0, 0, 0)
+        if (imp.undoneAt != null) return@withTransaction UndoReport(0, 0, 0, 0)
+        var unverified = 0; var removed = 0; var keptEdited = 0; var keptOther = 0
+        val mine = db.statements().linksOf(importId)
+        db.statements().deleteLinks(importId)
+        for (l in mine) {
+            val txn = db.statements().txn(l.transactionId) ?: continue
+            val remaining = db.statements().linksFor(txn.id).sortedBy { it.at }
+            when {
+                remaining.isNotEmpty() -> {
+                    // Another statement still confirms it: keep it, with that statement as its evidence.
+                    val first = remaining.first()
+                    db.statements().setEvidence(txn.id, first.at, first.importId)
+                    if (l.kind == "ADDED") keptOther++
+                }
+                txn.source == "STATEMENT" && !txn.userEdited -> {
+                    db.statements().unlinkFrom(txn.id); db.statements().deleteTxn(txn.id); removed++
+                    audit(null, "STATEMENT_UNDONE", "Removed #${txn.id}: it came only from statements that are now undone")
+                }
+                txn.source == "STATEMENT" -> {
+                    db.statements().setEvidence(txn.id, null, null); keptEdited++
+                    audit(txn.id, "STATEMENT_UNDONE", "Kept: you edited this record, which came from a statement now undone")
+                }
+                else -> { db.statements().setEvidence(txn.id, null, null); unverified++ }
+            }
+        }
         db.statements().update(imp.copy(undoneAt = now()))
-        audit(null, "STATEMENT_UNDONE", "import=$importId removed=$removed")
+        audit(null, "STATEMENT_UNDONE", "import=$importId unverified=$unverified removed=$removed keptEdited=$keptEdited keptOtherEvidence=$keptOther")
         DataEvents.bump()
+        UndoReport(unverified, removed, keptEdited, keptOther)
     }
 
     fun statementImports() = db.statements().observe()
@@ -474,7 +533,7 @@ class FinanceRepository(
         db.withTransaction {
             db.transactions().deleteAll(); db.sources().deleteAll(); db.accounts().deleteAll()
             db.knowledge().deleteAllOverrides(); db.knowledge().deleteAllRules()
-            db.logs().deleteAllAudit(); db.logs().deleteAllSync(); db.statements().deleteAll()
+            db.logs().deleteAllAudit(); db.logs().deleteAllSync(); db.statements().deleteAll(); db.statements().deleteAllLinks()
         }
         prefs.clearAll()
     }

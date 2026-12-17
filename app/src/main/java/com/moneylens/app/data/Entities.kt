@@ -167,4 +167,24 @@ data class StatementImportEntity(
     /** null = statement had no running balance; true/false = balance check result. */
     val balanceOk: Boolean?,
     val undoneAt: Long? = null,
+    /** Schema v3: SHA-256 of the file, so the same file cannot be applied twice. */
+    val fileHash: String? = null,
+    val sheetName: String? = null,
+    /** Schema v3: StatementCompleteness.Verdict name. VERIFIED_COMPLETE only when the statement's own figures agree. */
+    val completeness: String? = null,
+    val openingMinor: Long? = null,
+    val closingMinor: Long? = null,
+)
+
+/**
+ * Schema v3. Evidence that a statement import verified (VERIFIED) or created (ADDED) a transaction.
+ * One row per import and transaction, so undoing one import never removes another statement's evidence.
+ */
+@Entity(tableName = "statement_links", indices = [Index("importId"), Index("transactionId")])
+data class StatementLinkEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val importId: Long,
+    val transactionId: Long,
+    val kind: String,
+    val at: Long,
 )

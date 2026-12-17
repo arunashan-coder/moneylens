@@ -269,25 +269,41 @@ interface StatementDao {
     @Query("DELETE FROM statement_imports") suspend fun deleteAll()
     @Query("SELECT * FROM transactions WHERE (accountId = :accountId OR :accountId IS NULL) AND txnTime BETWEEN :from AND :to AND isDemo = 0")
     suspend fun txnsBetween(accountId: Long?, from: Long, to: Long): List<TransactionEntity>
-    @Query("UPDATE transactions SET statementVerifiedAt = :at, statementImportId = :importId WHERE id IN (:ids)")
+    /** Keeps the first evidence: a transaction already verified by another statement keeps that statement as its provenance. */
+    @Query("UPDATE transactions SET statementVerifiedAt = :at, statementImportId = :importId WHERE id IN (:ids) AND statementVerifiedAt IS NULL")
     suspend fun markVerified(ids: List<Long>, at: Long, importId: Long)
-    @Query("UPDATE transactions SET statementVerifiedAt = NULL, statementImportId = NULL WHERE statementImportId = :importId AND source != 'STATEMENT'")
-    suspend fun clearVerified(importId: Long)
-    @Query("DELETE FROM transactions WHERE statementImportId = :importId AND source = 'STATEMENT'")
-    suspend fun deleteCreated(importId: Long): Int
+    @Insert suspend fun insertLinks(links: List<StatementLinkEntity>)
+    @Query(AppDatabase.BACKFILL_LINKS_SQL) suspend fun backfillLinks()
+    @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun insertAllLinks(links: List<StatementLinkEntity>)
+    @Query("SELECT * FROM statement_links WHERE importId = :importId") suspend fun linksOf(importId: Long): List<StatementLinkEntity>
+    @Query("SELECT * FROM statement_links WHERE transactionId = :txnId") suspend fun linksFor(txnId: Long): List<StatementLinkEntity>
+    @Query("SELECT * FROM statement_links") suspend fun allLinks(): List<StatementLinkEntity>
+    @Query("DELETE FROM statement_links WHERE importId = :importId") suspend fun deleteLinks(importId: Long)
+    @Query("DELETE FROM statement_links") suspend fun deleteAllLinks()
+    @Query("SELECT * FROM statement_imports WHERE fileHash = :hash AND undoneAt IS NULL LIMIT 1") suspend fun activeByHash(hash: String): StatementImportEntity?
+    @Query("UPDATE transactions SET statementVerifiedAt = :at, statementImportId = :importId WHERE id = :txnId")
+    suspend fun setEvidence(txnId: Long, at: Long?, importId: Long?)
+    @Query("UPDATE transactions SET linkedId = NULL, linkType = NULL WHERE linkedId = :txnId")
+    suspend fun unlinkFrom(txnId: Long)
+    @Query("DELETE FROM transactions WHERE id = :txnId") suspend fun deleteTxn(txnId: Long)
+    @Query("SELECT * FROM transactions WHERE id = :txnId") suspend fun txn(txnId: Long): TransactionEntity?
 }
 
 @Database(
     entities = [
         SourceMessageEntity::class, AccountEntity::class, TransactionEntity::class, MerchantOverrideEntity::class,
         RuleEntity::class, CustomCategoryEntity::class, AuditEntity::class, SyncLogEntity::class,
-        StatementImportEntity::class,
+        StatementImportEntity::class, StatementLinkEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
     // v1 → v2 only adds a table and two nullable columns, so Room generates the migration from the exported
     // schemas; it is verified by MigrationTest. Destructive fallback stays disabled.
-    autoMigrations = [androidx.room.AutoMigration(from = 1, to = 2)],
+    autoMigrations = [
+        androidx.room.AutoMigration(from = 1, to = 2),
+        // v2 → v3 adds statement_links and nullable columns; existing verification evidence is copied into links.
+        androidx.room.AutoMigration(from = 2, to = 3, spec = AppDatabase.Migration2To3::class),
+    ],
 )
 abstract class AppDatabase : RoomDatabase() {
     abstract fun sources(): SourceDao
@@ -297,8 +313,20 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun logs(): LogDao
     abstract fun statements(): StatementDao
 
+    class Migration2To3 : androidx.room.migration.AutoMigrationSpec {
+        override fun onPostMigrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+            db.execSQL(BACKFILL_LINKS_SQL)
+        }
+    }
+
     companion object {
         const val NAME = "moneylens.db"
+
+        /** Schema-2 data kept one import id per transaction; turn it into link rows. Idempotent. */
+        const val BACKFILL_LINKS_SQL = "INSERT INTO statement_links (importId, transactionId, kind, at) " +
+            "SELECT statementImportId, id, CASE WHEN source = 'STATEMENT' THEN 'ADDED' ELSE 'VERIFIED' END, COALESCE(statementVerifiedAt, updatedAt) " +
+            "FROM transactions WHERE statementImportId IS NOT NULL AND NOT EXISTS " +
+            "(SELECT 1 FROM statement_links l WHERE l.importId = transactions.statementImportId AND l.transactionId = transactions.id)"
 
         /**
          * Opens the SQLCipher-encrypted database. Schema changes must ship explicit Migrations;
