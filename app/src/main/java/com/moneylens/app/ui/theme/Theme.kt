@@ -74,10 +74,11 @@ private val DarkFin = FinColors(
     canvasTop = Color(0xFF0E1A2E), dark = true,
 )
 private val LightFin = FinColors(
-    income = Color(0xFF0E9F6E), expense = Color(0xFFE0465A), warning = Color(0xFFB7791F), transfer = Color(0xFF2F6FE0),
-    investment = Color(0xFF6E56CF), debt = Color(0xFFC7631A), muted = Color(0xFF5F6B82),
+    // Tones darkened to keep ≥ 4.5:1 contrast for small text on white (WCAG AA).
+    income = Color(0xFF0A7A54), expense = Color(0xFFC42B40), warning = Color(0xFF8F5A0F), transfer = Color(0xFF2357C0),
+    investment = Color(0xFF5A43BC), debt = Color(0xFFA14B0E), muted = Color(0xFF5F6B82),
     card = Color(0xFFFFFFFF), cardHigh = Color(0xFFF1F4F9),
-    brand = Color(0xFF0E9F7A), brandDeep = Color(0xFF0B7F62), lavender = Color(0xFF6E56CF), info = Color(0xFF0B87B5),
+    brand = Color(0xFF0A7D60), brandDeep = Color(0xFF07654E), lavender = Color(0xFF5A43BC), info = Color(0xFF08708F),
     stroke = Color(0xFFE3E8F0), heroStart = Color(0xFFDDF7EE), heroEnd = Color(0xFFEEF1FF), glow = Color(0x220E9F7A),
     canvasTop = Color(0xFFEFF5F4), dark = false,
 )
@@ -100,7 +101,7 @@ private val DarkScheme = darkColorScheme(
     inverseSurface = Palette.Cloud, inverseOnSurface = Palette.Ink, scrim = Color(0xCC000000),
 )
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF0E9F7A), onPrimary = Color.White, primaryContainer = Color(0xFFCFF5E8), onPrimaryContainer = Color(0xFF00382B),
+    primary = Color(0xFF0A7D60), onPrimary = Color.White, primaryContainer = Color(0xFFCFF5E8), onPrimaryContainer = Color(0xFF00382B),
     secondary = Color(0xFF6E56CF), onSecondary = Color.White, secondaryContainer = Color(0xFFE9E4FF), onSecondaryContainer = Color(0xFF22145E),
     tertiary = Color(0xFF2F6FE0),
     background = Color(0xFFF5F7FB), onBackground = Palette.Ink,
