@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Release evidence for MoneyLens: signature, permissions, 16 KB alignment, SBOM and OSV vulnerability scan.
+"""Release evidence for RupeeThread (package com.moneylens.app, kept for upgrade continuity): signature, permissions, 16 KB alignment, SBOM and OSV vulnerability scan.
 Usage: release_evidence.py <apk> <build-tools-dir> <gradle-deps.txt> <out-dir> <expected-cert-sha256>
 Exits non-zero if the signing certificate changed or INTERNET permission is present."""
 import hashlib, json, os, re, struct, subprocess, sys, urllib.request, zipfile, datetime
@@ -25,6 +25,10 @@ b = run([f"{bt}/aapt2", "dump", "badging", apk]).stdout
 pkg = re.search(r"package: name='([^']+)' versionCode='(\d+)' versionName='([^']+)'", b)
 perms = sorted(set(re.findall(r"uses-permission: name='([^']+)'", b)))
 if "android.permission.INTERNET" in perms: fail.append("INTERNET permission present in release APK")
+if not pkg or pkg.group(1) != "com.moneylens.app": fail.append("applicationId changed: in-place upgrades from MoneyLens would break")
+label = re.search(r"application-label:'([^']*)'", b)
+label = label.group(1) if label else "?"
+if label != "RupeeThread": fail.append(f"Launcher label is {label!r}, expected 'RupeeThread'")
 sha = hashlib.sha256(open(apk, "rb").read()).hexdigest()
 
 # 3. 16 KB page-size compatibility of native libraries (ELF LOAD segment alignment)
@@ -81,10 +85,10 @@ try:
 except Exception as e:
     osv_status = f"could not complete ({e.__class__.__name__})"
 
-lines = ["# MoneyLens release evidence", "",
+lines = ["# RupeeThread release evidence", "",
          f"- Build date (UTC): {datetime.datetime.now(datetime.timezone.utc).isoformat()}",
          f"- Git commit: {os.environ.get('GITHUB_SHA','?')}",
-         f"- Package: {pkg.group(1) if pkg else '?'}", f"- Version name: {pkg.group(3) if pkg else '?'}", f"- Version code: {pkg.group(2) if pkg else '?'}",
+         f"- Package (applicationId, unchanged since MoneyLens): {pkg.group(1) if pkg else '?'}", f"- Launcher label: {label}", f"- Version name: {pkg.group(3) if pkg else '?'}", f"- Version code: {pkg.group(2) if pkg else '?'}",
          f"- APK SHA-256: {sha}", f"- Signing certificate SHA-256: {cert}", f"- Expected certificate: {expected} -> {'MATCH' if cert == expected else 'MISMATCH'}",
          f"- Permissions: {', '.join(perms)}", f"- INTERNET permission: {'PRESENT' if 'android.permission.INTERNET' in perms else 'absent'}",
          f"- zipalign 16 KB check: {'pass' if zip16 else 'FAIL'}", "- Native libraries (min LOAD alignment, 16 KB ok?):"]
