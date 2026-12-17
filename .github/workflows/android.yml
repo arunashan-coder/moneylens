@@ -179,9 +179,9 @@ jobs:
         env:
           TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          files=$(find app/build/outputs/connected_android_test_additional_output -name '*.png' 2>/dev/null)
-          if [ -z "$files" ]; then echo "no previews"; exit 0; fi
-          d=/tmp/previews; rm -rf $d; mkdir -p $d; cp $files $d/
+          d=/tmp/previews; rm -rf $d; mkdir -p $d
+          find app/build/outputs/connected_android_test_additional_output -name '*.png' -exec cp {} $d/ \; 2>/dev/null || true
+          if [ -z "$(ls -A $d)" ]; then echo "no previews"; exit 0; fi
           ls $d
           cd $d && git init -q && git checkout -q -b previews
           git config user.name "MoneyLens CI"; git config user.email "ci@users.noreply.github.com"
