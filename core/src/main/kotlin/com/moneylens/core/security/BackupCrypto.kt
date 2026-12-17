@@ -40,7 +40,7 @@ object BackupCrypto {
 
     class BadPassphraseOrTampered : Exception("The passphrase is wrong, or the backup file has been altered or damaged.")
     class NotABackup(msg: String) : Exception(msg)
-    class UnsupportedVersion(v: Int) : Exception("This backup was made by a newer MoneyLens (format $v). Update the app first.")
+    class UnsupportedVersion(v: Int) : Exception("This backup was made by a newer RupeeThread (format $v). Update the app first.")
     class TooLarge(msg: String) : Exception(msg)
 
     enum class Strength(val label: String) { WEAK("Weak"), FAIR("Fair"), STRONG("Strong") }
@@ -109,7 +109,7 @@ object BackupCrypto {
     }
 
     fun decrypt(file: ByteArray, passphrase: CharArray, maxPlainBytes: Long = MAX_PLAIN_BYTES): ByteArray {
-        if (file.size > MAX_FILE_BYTES) throw TooLarge("This file is larger than any MoneyLens backup should be.")
+        if (file.size > MAX_FILE_BYTES) throw TooLarge("This file is larger than any RupeeThread backup should be.")
         val p = parse(file)
         val key = deriveKey(passphrase, p.salt, p.iterations)
         try {
@@ -153,7 +153,7 @@ object BackupCrypto {
     private class Parsed(val version: Int, val iterations: Int, val salt: ByteArray, val nonce: ByteArray, val meta: String, val headerLen: Int)
 
     private fun parse(file: ByteArray): Parsed {
-        if (file.size < 4 + 2 + 2 + 4 + 1 + 1 + 4 + 16 || !file.copyOfRange(0, 4).contentEquals(MAGIC)) throw NotABackup("This is not a MoneyLens backup file.")
+        if (file.size < 4 + 2 + 2 + 4 + 1 + 1 + 4 + 16 || !file.copyOfRange(0, 4).contentEquals(MAGIC)) throw NotABackup("This is not a RupeeThread backup file.")
         try {
             val d = DataInputStream(ByteArrayInputStream(file))
             d.skipBytes(4)

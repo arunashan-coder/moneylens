@@ -185,15 +185,21 @@ private fun AskHero() {
     val fin = LocalFin.current
     Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text("ON-DEVICE ASSISTANT", style = MaterialTheme.typography.labelSmall, color = fin.brand)
+            Text("ASK RUPEETHREAD", style = MaterialTheme.typography.labelSmall, color = fin.brand)
             Spacer(Modifier.height(6.dp))
-            Text("Ask anything about your money", style = MaterialTheme.typography.headlineLarge)
+            Text("Your money has answers.", style = MaterialTheme.typography.headlineLarge)
             Spacer(Modifier.height(8.dp))
-            Text("Answers and totals from your own records, worked out privately on this phone.",
+            Text("Ask questions about your spending, income, transfers and financial habits. Answers are calculated privately from your own financial records.",
                 style = MaterialTheme.typography.bodyMedium, color = fin.muted)
+            Spacer(Modifier.height(4.dp))
+            Text("It understands set kinds of question (amounts, periods, merchants, categories); it is not a general-purpose AI.",
+                style = MaterialTheme.typography.bodySmall, color = fin.muted)
         }
         Spacer(Modifier.width(8.dp))
-        InsightOrb(Modifier.size(if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400) 84.dp else 112.dp))
+        val orb = if (androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400) 84.dp else 112.dp
+        Box(Modifier.size(orb).clip(androidx.compose.foundation.shape.CircleShape).background(fin.brand.copy(alpha = 0.10f)), contentAlignment = Alignment.Center) {
+            com.moneylens.app.ui.components.BrandMark(Modifier.size(orb * 0.55f))
+        }
     }
 }
 

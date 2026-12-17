@@ -52,7 +52,7 @@ class AuthController(private val activity: FragmentActivity, private val prefs: 
 
     /** Unlock the app. Never unlocks on anything but a verified success. */
     fun unlockApp() {
-        authenticate("Unlock MoneyLens") { r -> AppLock.unlock(r); status = if (r is AuthResult.Success) null else describe(r) }
+        authenticate("Unlock RupeeThread") { r -> AppLock.unlock(r); status = if (r is AuthResult.Success) null else describe(r) }
     }
 
     override fun require(reason: String, onSuccess: () -> Unit) {
@@ -222,11 +222,11 @@ class AuthController(private val activity: FragmentActivity, private val prefs: 
     fun describe(r: AuthResult): String = when (r) {
         is AuthResult.Success -> "Unlocked"
         AuthResult.Failed -> "Not recognised. Try again."
-        AuthResult.Cancelled -> "Cancelled. MoneyLens stays locked."
+        AuthResult.Cancelled -> "Cancelled. RupeeThread stays locked."
         AuthResult.LockedOut -> "Too many attempts. Wait, or use another method."
         AuthResult.Unavailable -> "This unlock method is not available on the phone right now. Use your app PIN, or set one up."
         AuthResult.KeyInvalidated -> "Your fingerprint/face settings changed. Confirm with your screen lock or app PIN."
-        is AuthResult.Error -> "Authentication error (${r.code}). MoneyLens stays locked."
+        is AuthResult.Error -> "Authentication error (${r.code}). RupeeThread stays locked."
     }
 }
 

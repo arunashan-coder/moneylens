@@ -34,7 +34,10 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs, priva
         val transactions: Int, val accounts: Int, val sources: Int, val smsTexts: Int,
         val rules: Int, val overrides: Int, val categories: Int, val auditEntries: Int,
         val firstDate: Long?, val lastDate: Long?,
-    )
+        /** Product name recorded in the backup header: "MoneyLens" for backups made before the RupeeThread rename. */
+        val madeBy: String = "RupeeThread",
+        val statementImports: Int = 0,
+    ) { val legacyMoneyLens get() = madeBy.equals("MoneyLens", ignoreCase = true) }
 
     class Parsed internal constructor(val preview: Preview, internal val root: JSONObject)
 
@@ -68,7 +71,7 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs, priva
             root.put("statementLinks", JSONArray().apply { db.statements().allLinks().forEach { put(Codec.statementLink(it)) } })
         }
         // Only non-sensitive facts go in the readable header.
-        val meta = JSONObject().put("app", "MoneyLens").put("formatVersion", BackupCrypto.FORMAT_VERSION).put("dbVersion", DB_VERSION)
+        val meta = JSONObject().put("app", "RupeeThread").put("formatVersion", BackupCrypto.FORMAT_VERSION).put("dbVersion", DB_VERSION)
             .put("createdAt", java.time.LocalDate.now().toString()).toString()
         return BackupCrypto.encrypt(root.toString().toByteArray(Charsets.UTF_8), passphrase, meta, iterations)
     }
@@ -83,7 +86,7 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs, priva
     fun open(file: ByteArray, passphrase: CharArray): Parsed {
         val plain = BackupCrypto.decrypt(file, passphrase)
         val root = JSONObject(String(plain, Charsets.UTF_8))
-        if (root.optString("format") != PAYLOAD_FORMAT) throw BackupCrypto.NotABackup("Not a MoneyLens backup.")
+        if (root.optString("format") != PAYLOAD_FORMAT) throw BackupCrypto.NotABackup("Not a RupeeThread backup (or a backup from MoneyLens, its earlier name).")
         val dbv = root.optInt("dbVersion", -1)
         if (dbv < 1 || dbv > DB_VERSION) throw BackupCrypto.UnsupportedVersion(dbv)
         // Parse every record now so a malformed backup fails here, before restore starts.
@@ -101,6 +104,8 @@ class BackupManager(private val db: AppDatabase, private val prefs: Prefs, priva
             overrides = root.getJSONArray("overrides").length(), categories = root.getJSONArray("categories").length(),
             auditEntries = root.getJSONArray("audit").length(),
             firstDate = txns.minOfOrNull { it.txnTime }, lastDate = txns.maxOfOrNull { it.txnTime },
+            madeBy = runCatching { JSONObject(BackupCrypto.readHeader(file).meta).optString("app", "MoneyLens") }.getOrDefault("MoneyLens").ifBlank { "MoneyLens" },
+            statementImports = root.optJSONArray("statementImports")?.length() ?: 0,
         )
         return Parsed(preview, root)
     }

@@ -279,14 +279,14 @@ object Notifier {
         val pi = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, CHANNEL)
-            .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("MoneyLens")
+            .setSmallIcon(R.drawable.ic_stat_rupeethread)
+            .setContentTitle("RupeeThread")
             .setContentText(text)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
-            .setPublicVersion(NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_launcher_foreground)
-                .setContentTitle("MoneyLens").setContentText("New transaction recorded").build())
+            .setPublicVersion(NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_stat_rupeethread)
+                .setContentTitle("RupeeThread").setContentText("New transaction recorded").build())
             .build()
         try { NotificationManagerCompat.from(context).notify((t.id % Int.MAX_VALUE).toInt(), n) } catch (_: SecurityException) { }
     }

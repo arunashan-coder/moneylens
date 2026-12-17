@@ -51,27 +51,29 @@ data class FinColors(
     val dark: Boolean,
 )
 
+/** RupeeThread brand tokens (docs/brand/BRAND_BOOK.md). Contrast checked against Midnight and Card. */
 object Palette {
-    val Midnight = Color(0xFF0A1120)
-    val Midnight2 = Color(0xFF0F1A2C)
-    val Surface = Color(0xFF131D30)
-    val SurfaceHigh = Color(0xFF1A2640)
-    val Stroke = Color(0xFF243250)
-    val Mint = Color(0xFF4BE8BC)
-    val Teal = Color(0xFF14B892)
-    val Lavender = Color(0xFFA99BFF)
-    val Ink = Color(0xFF0B1426)
-    val Cloud = Color(0xFFEEF2F8)
-    val Slate = Color(0xFF8C9AB3)
+    val Midnight = Color(0xFF0B1525)      // Midnight background
+    val Midnight2 = Color(0xFF101C2E)     // Secondary background
+    val Surface = Color(0xFF162235)       // Elevated card
+    val SurfaceHigh = Color(0xFF1C2B42)   // Raised card (derived)
+    val Stroke = Color(0xFF294052)        // Border (decorative)
+    val Mint = Color(0xFF4CE5BA)          // Primary mint, "Thread"
+    val Teal = Color(0xFF0D9488)          // Deep emerald
+    val Accent = Color(0xFF7FFFE2)        // Bright accent (sparingly)
+    val Lavender = Color(0xFFA89CFF)      // Supporting lavender
+    val Ink = Color(0xFF0B1525)
+    val Cloud = Color(0xFFF8FAFC)         // Primary text
+    val Slate = Color(0xFF9EB8C9)         // Secondary text
 }
 
 private val DarkFin = FinColors(
-    income = Color(0xFF3DDC97), expense = Color(0xFFFF7A85), warning = Color(0xFFF7B955), transfer = Color(0xFF7AA7FF),
-    investment = Color(0xFFA99BFF), debt = Color(0xFFFFB86B), muted = Palette.Slate,
+    income = Color(0xFF34D399), expense = Color(0xFFFB7185), warning = Color(0xFFFBBF24), transfer = Color(0xFF60A5FA),
+    investment = Palette.Lavender, debt = Color(0xFFFFB86B), muted = Palette.Slate,
     card = Palette.Surface, cardHigh = Palette.SurfaceHigh,
     brand = Palette.Mint, brandDeep = Palette.Teal, lavender = Palette.Lavender, info = Color(0xFF6FD3F7),
-    stroke = Palette.Stroke, heroStart = Color(0xFF0F3B3A), heroEnd = Color(0xFF13203A), glow = Color(0x334BE8BC),
-    canvasTop = Color(0xFF0E1A2E), dark = true,
+    stroke = Palette.Stroke, heroStart = Color(0xFF0E3A38), heroEnd = Color(0xFF14213A), glow = Color(0x334CE5BA),
+    canvasTop = Palette.Midnight2, dark = true,
 )
 private val LightFin = FinColors(
     // Tones darkened to keep ≥ 4.5:1 contrast for small text on white (WCAG AA).

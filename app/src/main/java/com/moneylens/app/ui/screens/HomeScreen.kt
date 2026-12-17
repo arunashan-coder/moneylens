@@ -111,7 +111,7 @@ private fun HomeContent(open: (String) -> Unit, wide: Boolean, vm: HomeViewModel
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400 && !wide
     val top: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BrandLockup(Modifier.weight(1f), tagline = if (narrow) null else "Your money, clearly")
+            BrandLockup(Modifier.weight(1f), tagline = if (narrow) null else com.moneylens.app.ui.components.BrandCopy.TAGLINE)
             val b = if (narrow) 40.dp else 44.dp
             CircleIconButton(MLIcons.search, "Search transactions", size = b) { open(Routes.txns(period = "LIFETIME")) }
             Spacer(Modifier.width(8.dp))

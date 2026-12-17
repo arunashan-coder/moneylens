@@ -114,7 +114,7 @@ class SecurityViewModel @Inject constructor(val repo: FinanceRepository, @Applic
         while (true) {
             val n = inp.read(buf); if (n < 0) break
             total += n
-            if (total > BackupCrypto.MAX_FILE_BYTES) throw BackupCrypto.TooLarge("This file is larger than any MoneyLens backup should be.")
+            if (total > BackupCrypto.MAX_FILE_BYTES) throw BackupCrypto.TooLarge("This file is larger than any RupeeThread backup should be.")
             out.write(buf, 0, n)
         }
         out.toByteArray()
@@ -258,9 +258,9 @@ fun SecurityCentreScreen(back: () -> Unit, vm: SecurityViewModel = hiltViewModel
                 OutlinedButton(enabled = busy == null, onClick = { passDialog = "verify" }, modifier = Modifier.fillMaxWidth()) { Text("Verify a backup file") }
                 OutlinedButton(enabled = busy == null, onClick = { auth.require("Restore from backup") { passDialog = "restore" } }, modifier = Modifier.fillMaxWidth()) { Text("Restore from a backup…") }
                 if (safetyCount > 0) {
-                    Text("Safety copy: before each restore MoneyLens keeps an encrypted copy of the data it replaced (newest ${com.moneylens.app.data.BackupManager.SAFETY_KEEP} kept${safetyAt?.let { ", latest " + fmtDayYear(it) } ?: ""}).",
+                    Text("Safety copy: before each restore RupeeThread keeps an encrypted copy of the data it replaced (newest ${com.moneylens.app.data.BackupManager.SAFETY_KEEP} kept${safetyAt?.let { ", latest " + fmtDayYear(it) } ?: ""}).",
                         style = MaterialTheme.typography.bodySmall, color = fin.muted)
-                    TextButton(enabled = busy == null, onClick = { auth.require("Save safety copy") { saveSafety.launch("MoneyLens-safety-copy-${java.time.LocalDate.now()}.mlbackup") } }) { Text("Save latest safety copy…") }
+                    TextButton(enabled = busy == null, onClick = { auth.require("Save safety copy") { saveSafety.launch("RupeeThread_SafetyCopy_${java.time.LocalDate.now()}.mlbackup") } }) { Text("Save latest safety copy…") }
                 }
             }
         }
@@ -300,7 +300,7 @@ fun SecurityCentreScreen(back: () -> Unit, vm: SecurityViewModel = hiltViewModel
             passDialog = null
             vm.holdPassphrase(pass)
             when (mode) {
-                "create" -> createDoc.launch("MoneyLens-backup-${java.time.LocalDate.now()}.mlbackup")
+                "create" -> createDoc.launch("RupeeThread_Backup_${java.time.LocalDate.now()}.mlbackup")
                 "verify" -> openForVerify.launch(arrayOf("*/*"))
                 else -> openForRestore.launch(arrayOf("*/*"))
             }
@@ -311,11 +311,13 @@ fun SecurityCentreScreen(back: () -> Unit, vm: SecurityViewModel = hiltViewModel
             title = { Text("Restore this backup?") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Made ${p.createdAt.take(10)} by MoneyLens ${p.appVersion}")
+                    Text("Made ${p.createdAt.take(10)} by ${p.madeBy} ${p.appVersion}")
+                    if (p.legacyMoneyLens) Text("This backup was made by MoneyLens, this app's earlier name. It is the same app and the same encryption: it restores normally, and you don't need to make new backups because of the rename.",
+                        style = MaterialTheme.typography.bodySmall, color = LocalFin.current.muted)
                     Text("${p.transactions} transactions" + (if (p.firstDate != null && p.lastDate != null) " (${fmtDayYear(p.firstDate)} to ${fmtDayYear(p.lastDate)})" else ""))
                     Text("${p.accounts} accounts, ${p.sources} message records (${p.smsTexts} with text), ${p.rules} rules, ${p.overrides} learned merchants, ${p.categories} custom categories, ${p.auditEntries} history entries")
                     Spacer(Modifier.height(6.dp))
-                    Text("This REPLACES all MoneyLens data on this phone. It happens in one step: if anything goes wrong, nothing changes. An encrypted safety copy of the current data is kept first, using the passphrase you just entered.",
+                    Text("This REPLACES all RupeeThread data on this phone. It happens in one step: if anything goes wrong, nothing changes. An encrypted safety copy of the current data is kept first, using the passphrase you just entered.",
                         color = fin.warning, style = MaterialTheme.typography.bodySmall)
                 }
             },
