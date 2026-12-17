@@ -333,7 +333,7 @@ fun InsightsScreen(open: (String) -> Unit, vm: InsightsViewModel = hiltViewModel
     val fin = LocalFin.current
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize().background(
         androidx.compose.ui.graphics.Brush.verticalGradient(listOf(fin.canvasTop, MaterialTheme.colorScheme.background), endY = 900f))) {
-        val wide = maxWidth > 760.dp
+        val wide = maxWidth > 700.dp
         val header: @Composable () -> Unit = {
             com.moneylens.app.ui.components.ScreenHeader("Insights", "Where it went, what changed")
             com.moneylens.app.ui.components.PeriodPill(period, Modifier.padding(top = 10.dp)) { vm.period.value = it }

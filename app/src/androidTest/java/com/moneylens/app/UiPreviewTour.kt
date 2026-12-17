@@ -9,7 +9,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -47,15 +47,23 @@ class UiPreviewTour {
         storage.openOutputFile("shots/$name.png").use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
     }
 
+    /** Swipe within the content area (not starting on the navigation bar). */
+    private fun scroll() {
+        compose.onRoot().performTouchInput {
+            swipe(androidx.compose.ui.geometry.Offset(centerX, height * 0.72f), androidx.compose.ui.geometry.Offset(centerX, height * 0.12f), 500)
+        }
+        compose.waitForIdle()
+    }
+
     private fun tab(route: String) { compose.onNodeWithTag("nav_$route").performClick(); compose.waitForIdle() }
 
     private fun tour(prefix: String) {
         tab("home"); shot("${prefix}_1_home")
-        compose.onRoot().performTouchInput { swipeUp() }; shot("${prefix}_2_home_scrolled")
+        scroll(); shot("${prefix}_2_home_scrolled")
         tab("transactions"); shot("${prefix}_3_transactions")
         tab("accounts"); shot("${prefix}_4_accounts")
         tab("insights"); shot("${prefix}_5_insights")
-        compose.onRoot().performTouchInput { swipeUp() }; shot("${prefix}_6_insights_scrolled")
+        scroll(); shot("${prefix}_6_insights_scrolled")
         tab("assistant"); shot("${prefix}_7_ask")
         val q = "How much did I spend on fuel in the last six months?"
         compose.onAllNodesWithText(q).fetchSemanticsNodes().takeIf { it.isNotEmpty() }?.let {
@@ -74,8 +82,8 @@ class UiPreviewTour {
             g.prefs.setScreenshotProtection(false) // test device only, so the preview can be captured
         }
         try {
-            for ((mode, label) in listOf("yes" to "dark", "no" to "light")) {
-                shell("cmd uimode night $mode")
+            for ((mode, label) in listOf("DARK" to "dark", "LIGHT" to "light")) {
+                runBlocking { g.prefs.setThemeMode(mode) }
                 ActivityScenario.launch(MainActivity::class.java).use {
                     inst.runOnMainSync { AppLock.unlock(LockPolicy.AuthResult.Success(LockPolicy.Method.APP_PIN)) }
                     compose.waitUntil(10_000) { compose.onAllNodesWithText("Home").fetchSemanticsNodes().isNotEmpty() }
@@ -83,7 +91,7 @@ class UiPreviewTour {
                 }
             }
             // Unfolded (large screen) layout.
-            shell("cmd uimode night yes")
+            runBlocking { g.prefs.setThemeMode("DARK") }
             shell("wm size 2208x1840"); shell("wm density 420")
             ActivityScenario.launch(MainActivity::class.java).use {
                 inst.runOnMainSync { AppLock.unlock(LockPolicy.AuthResult.Success(LockPolicy.Method.APP_PIN)) }
@@ -94,7 +102,7 @@ class UiPreviewTour {
             }
         } finally {
             shell("wm size reset"); shell("wm density reset"); shell("cmd uimode night no")
-            runBlocking { g.prefs.setScreenshotProtection(true); g.repo.deleteEverything() }
+            runBlocking { g.prefs.setScreenshotProtection(true); g.prefs.setThemeMode("DARK"); g.repo.deleteEverything() }
             AppLock.lock()
         }
     }

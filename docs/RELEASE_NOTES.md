@@ -40,3 +40,14 @@ First functional build: SMS import and real-time capture, encrypted local ledger
 
 ## 0.11.x Insights chart follows the selected period
 - Income vs spending now changes with the filter: Today/Yesterday by hour, a week by weekday, a month by date, last 3 months by week, 6 months/year/financial year by month, and Lifetime from your first transaction (by month, or by year for long histories). Previously it always showed the last 6 months.
+
+## 0.11.x Redesign ("Midnight Lens"), 17 December 2026
+- New identity: the Lens Spark logo, launcher and themed icons, splash screen and a short animated logo intro.
+- New design system: midnight-navy dark theme (default) and an accessible light theme, Plus Jakarta Sans, one mint accent, consistent money colours, rounded cards, motion and haptics, skeleton loading and friendly empty states.
+- Home: hero summary, quick actions, review banner, "Where your money went", a transparent financial health score (tap to see how it's worked out), "Beyond spending".
+- Transactions: search, period pill, filter-and-sort sheet, sticky date headers with day totals.
+- Accounts: grouped premium cards with last-reported balances and in/out bars.
+- Insights: comparison cards, period-aware chart, "What changed", category groups, top merchants, cash-flow statement.
+- Ask: new hero, prompt, suggestion cards, answer cards with category breakdown, recent questions.
+- Onboarding rebuilt with progress; one-time quick tour; Settings → Appearance (theme, density, landing tab).
+- Unfolded Fold5: navigation rail, two-column Home and Insights, two-pane Transactions, two-column Accounts.

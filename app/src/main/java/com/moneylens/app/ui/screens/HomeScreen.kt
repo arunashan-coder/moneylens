@@ -270,12 +270,16 @@ private fun HeroCard(st: HomeState, period: String, open: (String) -> Unit, show
                 Text("Net of refunds. Transfers, card bills, EMIs and investments are shown separately.",
                     style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(top = 6.dp))
                 HorizontalDivider(Modifier.padding(vertical = 14.dp), color = fin.stroke)
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                    MetricCell(MLIcons.accountBalanceWallet, fin.income, "Income", money(s?.incomeMinor ?: 0).substringBefore('.'), Modifier.weight(1f), showIcon = showIcons)
-                    VerticalDivider(Modifier.padding(horizontal = 6.dp).fillMaxHeight(), color = fin.stroke)
-                    MetricCell(MLIcons.queryStats, fin.lavender, "Net cash flow", money(s?.netExternalCashFlowMinor ?: 0).substringBefore('.'), Modifier.weight(1f), showIcon = showIcons)
-                    VerticalDivider(Modifier.padding(horizontal = 6.dp).fillMaxHeight(), color = fin.stroke)
-                    MetricCell(MLIcons.percent, fin.brand, "Savings rate", s?.savingsRatePercent?.let { "$it%" } ?: "–", Modifier.weight(0.85f), showIcon = showIcons)
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    // Icons only when there is room for full amounts beside them.
+                    val icons = showIcons && maxWidth >= 440.dp
+                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                        MetricCell(MLIcons.accountBalanceWallet, fin.income, "Income", money(s?.incomeMinor ?: 0).substringBefore('.'), Modifier.weight(1f), showIcon = icons)
+                        VerticalDivider(Modifier.padding(horizontal = 8.dp).fillMaxHeight(), color = fin.stroke)
+                        MetricCell(MLIcons.queryStats, fin.lavender, "Net cash flow", money(s?.netExternalCashFlowMinor ?: 0).substringBefore('.'), Modifier.weight(1f), showIcon = icons)
+                        VerticalDivider(Modifier.padding(horizontal = 8.dp).fillMaxHeight(), color = fin.stroke)
+                        MetricCell(MLIcons.percent, fin.brand, "Savings rate", s?.savingsRatePercent?.let { "$it%" } ?: "–", Modifier.weight(0.8f), showIcon = icons)
+                    }
                 }
             }
         }
