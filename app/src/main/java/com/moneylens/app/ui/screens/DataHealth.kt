@@ -73,15 +73,56 @@ class DataHealthViewModel @Inject constructor(@ApplicationContext private val ct
             out += HealthRow("Expenses with no merchant", "$unknownMerchants", "The bank alert did not name a payee.", Routes.txns(cat = Categories.UNCATEGORISED, period = "LIFETIME"), unknownMerchants > 0)
             val uncategorised = txns.count { it.categoryId == Categories.UNCATEGORISED && !it.excluded }
             out += HealthRow("Uncategorised", "$uncategorised", "Spending with no category yet.", Routes.txns(cat = Categories.UNCATEGORISED, period = "LIFETIME"), uncategorised > 0)
-            val dups = txns.count { it.reviewReason == ReviewReason.PROBABLE_DUPLICATE }
-            out += HealthRow("Possible duplicates", "$dups", "Still counted until you decide.", "review", dups > 0)
+            val everything = db.transactions().all().filter { !it.isDemo }
+            val provisional = everything.filter { it.reviewReason == ReviewReason.PROBABLE_DUPLICATE && it.isLinkedDuplicate }
+            out += HealthRow("Probable duplicates left out of totals", "${provisional.size} · ${com.moneylens.core.Money.format(provisional.sumOf { it.amountMinor })}",
+                "How calculated: undecided alerts with strong evidence of being a second report of one payment (unchanged balance, or a payment-app report paired with one bank alert). " +
+                    "They are excluded until you decide, so totals are lower by this amount than if they were counted. Reversible in Review.", "review", provisional.isNotEmpty())
+            val weak = everything.filter { it.reviewReason == ReviewReason.PROBABLE_DUPLICATE && !it.isLinkedDuplicate }
+            out += HealthRow("Possible duplicates still counted", "${weak.size} · ${com.moneylens.core.Money.format(weak.sumOf { it.amountMinor })}",
+                "How calculated: undecided alerts with only weak evidence (same amount and time). Counted until you decide, because repeat payments are common.", "review", weak.isNotEmpty())
+            val unresolved = everything.filter { it.reviewReason != null && !it.excluded }
+            out += HealthRow("Money affected by open decisions", com.moneylens.core.Money.format(unresolved.sumOf { it.amountMinor }),
+                "How calculated: sum of amounts of the ${unresolved.size} transactions still waiting for a review decision (any reason).", "review", unresolved.isNotEmpty())
             val transfers = txns.count { it.reviewReason == ReviewReason.TRANSFER_SUGGESTED }
             out += HealthRow("Unconfirmed own-account transfers", "$transfers", "Counted as transfers only after you confirm.", "review", transfers > 0)
             val held = txns.count { it.reviewReason == ReviewReason.SUSPECTED_SPAM || it.reviewReason == ReviewReason.UNTRUSTED_SENDER }
             out += HealthRow("Unverified alerts held back", "$held", "Not counted in totals until confirmed.", "review", held > 0)
             val stale = accounts.count { a -> a.lastBalanceAt == null || now - (a.lastBalanceAt ?: 0L) > 30L * 86_400_000 }
             out += HealthRow("Accounts with stale balance", "$stale of ${accounts.size}", "No balance reported in an SMS in the last 30 days.", "accounts", stale > 0)
-            out += HealthRow("Statement reconciliation", "Not available yet", "Statement import is planned; until then balances are as reported in SMS only.", null, false)
+            // ---- statement reconciliation
+            val imports = db.statements().all().filter { it.undoneAt == null }
+            val counted = txns.filter { !it.excluded && !it.isDemo }
+            val sms = counted.count { it.source == "SMS" }
+            val verified = counted.count { it.statementVerifiedAt != null }
+            out += HealthRow("Transactions from SMS", "$sms", "How calculated: counted transactions whose source is a bank or payment SMS.", null, false)
+            out += HealthRow("Statement-verified transactions", if (counted.isEmpty()) "-" else "$verified of ${counted.size} (${verified * 100 / counted.size}%)",
+                "How calculated: counted transactions matched to a row in an applied bank or card statement (confirmed matches, or suggestions you ticked).", "statement", false)
+            val unmatchedLines = imports.sumOf { (it.lines - it.matched - it.added).coerceAtLeast(0) }
+            out += HealthRow("Statement rows left unmatched", "$unmatchedLines",
+                "How calculated: rows in applied statements that matched no SMS record and that you chose not to add.", "statement", unmatchedLines > 0)
+            val zone = java.time.ZoneId.systemDefault()
+            val unmatchedSms = counted.count { t -> t.source == "SMS" && t.statementVerifiedAt == null && imports.any { i ->
+                i.accountId == t.accountId && java.time.Instant.ofEpochMilli(t.txnTime).atZone(zone).toLocalDate().toEpochDay() in i.fromDay..i.toDay } }
+            out += HealthRow("SMS records not on their statement", "$unmatchedSms",
+                "How calculated: SMS transactions dated inside a period covered by an applied statement for the same account, but not matched to any of its rows. Often a duplicate alert or a different account.", Routes.txns(period = "LIFETIME"), unmatchedSms > 0)
+            for (a in accounts.filter { !it.isDemo }) {
+                val mine = imports.filter { it.accountId == a.id }
+                val label = (a.displayName ?: a.institution) + " ••" + a.mask
+                if (mine.isEmpty()) { out += HealthRow("Reconciled: $label", "Never", "No statement applied for this account.", "statement", false); continue }
+                val days = mine.flatMap { (it.fromDay..it.toDay).toList() }.toSet()
+                val last = mine.maxByOrNull { it.importedAt }!!
+                val complete = mine.count { it.completeness == "VERIFIED_COMPLETE" }
+                out += HealthRow("Reconciled: $label",
+                    "Last ${java.time.Instant.ofEpochMilli(last.importedAt).atZone(zone).toLocalDate()} · ${days.size} days covered",
+                    "How calculated: union of the date ranges of applied statements for this account, latest ending ${java.time.LocalDate.ofEpochDay(mine.maxOf { it.toDay })}. " +
+                        "$complete of ${mine.size} statement(s) were verified complete against their own opening/closing figures; the rest are internally consistent at best.", "statement", false)
+            }
+            out += HealthRow("Statement history", "${imports.size} applied · ${db.statements().all().count { it.undoneAt != null }} undone", "Every import can be reviewed and undone.", "statement", false)
+            val expenses = counted.filter { it.event() == EventType.EXPENSE && it.direction == "DEBIT" }
+            val categorised = expenses.filter { it.categoryId != Categories.UNCATEGORISED }
+            out += HealthRow("Category completeness", if (expenses.isEmpty()) "-" else "${categorised.size * 100 / expenses.size}% of items · ${if (expenses.sumOf { it.amountMinor } == 0L) 0 else categorised.sumOf { it.amountMinor } * 100 / expenses.sumOf { it.amountMinor }}% of money",
+                "How calculated: counted spending transactions with a category other than Uncategorised, by count and by amount.", Routes.txns(cat = Categories.UNCATEGORISED, period = "LIFETIME"), categorised.size < expenses.size)
             val manual = txns.count { it.source == "MANUAL" }
             val edited = txns.count { it.userEdited && it.source != "MANUAL" }
             out += HealthRow("Manual vs automatic", "${txns.size - manual - edited} auto · $edited corrected · $manual manual", "How each transaction's details were established.", null, false)

@@ -77,6 +77,9 @@ data class HomeState(
     val custom: List<CustomCategoryEntity> = emptyList(),
     val settings: Settings = Settings(),
     val foreignCount: Int = 0,
+    /** Probable duplicates in this period excluded from totals until the user decides (high-confidence tier only). */
+    val provisionalCount: Int = 0,
+    val provisionalAmount: Long = 0,
     val health: FinancialHealth.Result? = null,
     val loaded: Boolean = false,
 )
@@ -97,8 +100,10 @@ class HomeViewModel @Inject constructor(val repo: FinanceRepository) : ViewModel
             val s = Ledger.summarize(cur.map { it.toLedger() })
             val ps = Ledger.summarize(before.map { it.toLedger() })
             val cats = s.byCategory.entries.filter { it.value > 0 }.sortedByDescending { it.value }.map { it.key to it.value }
-            val dups = review.filter { it.reviewReason == "PROBABLE_DUPLICATE" }
+            val dups = review.filter { it.reviewReason == "PROBABLE_DUPLICATE" && !it.isLinkedDuplicate }
+            val provisional = cur.filter { it.reviewReason == "PROBABLE_DUPLICATE" && it.isLinkedDuplicate && !it.excluded }
             HomeState(
+                provisionalCount = provisional.size, provisionalAmount = provisional.sumOf { it.amountMinor },
                 period = p, summary = s, previous = ps, previousLabel = prev.label, categories = cats,
                 recent = cur.take(8), reviewCount = review.size, duplicateCount = dups.size, duplicateAmount = dups.sumOf { it.amountMinor },
                 uncategorisedCount = review.count { it.reviewReason == "UNCATEGORISED" },

@@ -2,7 +2,7 @@ package com.moneylens.app
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.moneylens.app.data.BackupCrypto
+import com.moneylens.core.security.BackupCrypto
 import com.moneylens.app.data.TransactionEntity
 import com.moneylens.app.di.AppGraph
 import com.moneylens.core.Period

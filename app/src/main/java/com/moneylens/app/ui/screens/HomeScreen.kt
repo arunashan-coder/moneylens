@@ -147,8 +147,9 @@ private fun HomeContent(open: (String) -> Unit, wide: Boolean, vm: HomeViewModel
         }
     }
     val banners: @Composable () -> Unit = {
-        if (st.reviewCount > 0 || st.foreignCount > 0) {
+        if (st.reviewCount > 0 || st.foreignCount > 0 || st.provisionalCount > 0) {
             val parts = buildList {
+                if (st.provisionalCount > 0) add("${st.provisionalCount} likely duplicate${if (st.provisionalCount == 1) "" else "s"} (${money(st.provisionalAmount)}) left out of these totals until you confirm")
                 if (st.duplicateCount > 0) add("${st.duplicateCount} possible duplicate${if (st.duplicateCount == 1) "" else "s"} (${money(st.duplicateAmount)}, counted until you decide)")
                 if (st.uncategorisedCount > 0) add("${st.uncategorisedCount} need a category")
                 if (st.foreignCount > 0) add("${st.foreignCount} foreign-currency item(s) not in rupee totals")
