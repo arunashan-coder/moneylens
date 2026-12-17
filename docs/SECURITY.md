@@ -1,5 +1,7 @@
 # Security and privacy model
 
+> **RupeeThread** is the product formerly called MoneyLens. Internal identifiers (package `com.moneylens.app`, database `moneylens.db`, Keystore aliases, `.mlbackup` files) keep their original names so existing installs upgrade in place. See docs/brand/BRANDING_CHANGE_REPORT.md.
+
 Version 8 details, register of fixes, MASVS mapping and limitations: `docs/v8/SECURITY_AUDIT_V8.md`.
 
 ## What is stored

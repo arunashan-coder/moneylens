@@ -1,4 +1,6 @@
-# MoneyLens
+# RupeeThread
+
+> **RupeeThread** is the product formerly called MoneyLens. Internal identifiers (package `com.moneylens.app`, database `moneylens.db`, Keystore aliases, `.mlbackup` files) keep their original names so existing installs upgrade in place. See docs/brand/BRANDING_CHANGE_REPORT.md.
 
 A private, on-device Android app that reads Indian bank and payment SMS alerts and turns them into an accurate personal financial ledger: real spending kept separate from transfers, card bill payments, EMIs, investments and money sent to family.
 
@@ -26,8 +28,8 @@ Phase 1 (functional MVP) is implemented. See `docs/PROJECT_STATE.md` for what is
 
 You do not need Android Studio. Every push to `main` builds the APK on GitHub Actions:
 
-1. Open the repository on GitHub → **Actions** → latest **Build MoneyLens APK** run.
-2. Download the `MoneyLens-apk-N` artifact (a zip containing the APK).
+1. Open the repository on GitHub → **Actions** → latest **Build RupeeThread APK** run.
+2. Download the `RupeeThread-apk-N` artifact (a zip containing the APK).
 3. Follow `docs/INSTALL_VIVO.md`.
 
 A signed release build (which can be upgraded in place without losing data) requires two repository secrets: `MONEYLENS_KEYSTORE_BASE64` and `MONEYLENS_KEYSTORE_PASSWORD`. Without them the workflow builds a debug test APK.

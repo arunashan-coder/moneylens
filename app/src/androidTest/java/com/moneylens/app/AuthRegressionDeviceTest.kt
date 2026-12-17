@@ -40,7 +40,7 @@ class AuthRegressionDeviceTest {
     private val ctx = inst.targetContext
     private val prefs = AppGraph.get(ctx).prefs
 
-    private val lockedText = "MoneyLens is locked"
+    private val lockedText = "RupeeThread is locked"
     private val appText = "Transactions" // navigation label that exists only inside the unlocked app
 
     @Before fun setUp() = runBlocking {

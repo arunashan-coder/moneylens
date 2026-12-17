@@ -1,4 +1,6 @@
-# MoneyLens project state
+# RupeeThread project state
+
+> **RupeeThread** is the product formerly called MoneyLens. Internal identifiers (package `com.moneylens.app`, database `moneylens.db`, Keystore aliases, `.mlbackup` files) keep their original names so existing installs upgrade in place. See docs/brand/BRANDING_CHANGE_REPORT.md.
 
 Persistent log so development can resume in any later session. Update this file at the end of every session.
 
@@ -9,7 +11,7 @@ Persistent log so development can resume in any later session. Update this file 
 **Verification status (CI run #1, 16 Dec 2026)**
 - App compiled successfully on GitHub Actions on the first run.
 - 28/28 core engine tests passed (corpus kinds, extraction, classification, reconciliation incl. HDFC same-amount case, ledger, security, query/periods). App unit tests (redactor, demo data) passed.
-- Run #1 had no signing secrets, so it produced a debug test APK only. Run #5 is the first signed release build (MoneyLens-apk-5); the workflow tolerates and strips extra text pasted around the keystore secret and verifies the key with keytool.
+- Run #1 had no signing secrets, so it produced a debug test APK only. Run #5 is the first signed release build (RupeeThread-apk-5); the workflow tolerates and strips extra text pasted around the keystore secret and verifies the key with keytool.
 - Not yet tested on the physical Vivo Fold5. Use the acceptance checklist in `INSTALL_VIVO.md`.
 
 ## Architecture decisions (ADR log)

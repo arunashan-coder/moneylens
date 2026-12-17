@@ -1,5 +1,7 @@
 # Maintenance guide: adding banks and SMS formats
 
+> **RupeeThread** is the product formerly called MoneyLens. Internal identifiers (package `com.moneylens.app`, database `moneylens.db`, Keystore aliases, `.mlbackup` files) keep their original names so existing installs upgrade in place. See docs/brand/BRANDING_CHANGE_REPORT.md.
+
 All parsing logic lives in `core/` and can be changed and tested without a phone.
 
 ## Add a new institution
