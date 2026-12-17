@@ -1,0 +1,37 @@
+# HOLDOUT SET. Synthetic, invented SMS written before evaluation; not used to tune parsers. Same columns as parser-fixtures.
+ho-sbi-upi-dr	State Bank of India	BANK	VM-SBIUPI	TRANSACTION	34000	DEBIT	5521	UPI	-	-	Dear UPI user A/C X5521 debited by 340.0 on date 14Dec26 trf to SURESH TEA STALL Refno 634812900111. If not u? call 1800111109. -SBI
+ho-sbi-upi-cr	State Bank of India	BANK	VM-SBIUPI	TRANSACTION	150000	CREDIT	5521	UPI	-	-	Dear SBI UPI User, ur A/cX5521 credited by Rs1500 on 14Dec26 by  (Ref no 634812900112)
+ho-kotak-dr	Kotak Mahindra Bank	BANK	AX-KOTAKB	TRANSACTION	89900	DEBIT	7788	UPI	-	-	Sent Rs.899.00 from Kotak Bank AC X7788 to swiggy@icici on 14-12-26.UPI Ref 634812900113. Not you, https://kotak.com/KBANKT/Fraud
+ho-kotak-cr	Kotak Mahindra Bank	BANK	AX-KOTAKB	TRANSACTION	500000	CREDIT	7788	-	-	-	Received Rs.5000.00 in your Kotak Bank AC X7788 from neha.s@okaxis on 14-12-26.UPI Ref:634812900114.
+ho-axis-dr	Axis Bank	BANK	AD-AXISBK	TRANSACTION	120000	DEBIT	1290	-	-	-	INR 1200.00 debited\nA/c no. XX1290\n14-12-26, 18:22:10\nUPI/P2M/634812900115/RELIANCE FRESH\nNot you? SMS BLOCKUPI Cust ID to 919951860002\nAxis Bank
+ho-axis-cr	Axis Bank	BANK	AD-AXISBK	TRANSACTION	4500000	CREDIT	1290	-	-	-	INR 45000.00 credited\nA/c no. XX1290\n14-12-26, 09:01:44\nNEFT/CMS634812900/BLUEWAVE TECH\nAvl Bal INR 61,230.10\nAxis Bank
+ho-icici-dr	ICICI Bank	BANK	VK-ICICIT	TRANSACTION	25000	DEBIT	312	UPI	-	-	ICICI Bank Acct XX312 debited for Rs 250.00 on 14-Dec-26; OLA CABS credited. UPI:634812900116. Call 18002662 for dispute. SMS BLOCK 312 to 9215676766.
+ho-icici-cc	ICICI Bank	CARD	VM-ICICIT	TRANSACTION	324000	DEBIT	9003	CARD	EXPENSE	AMAZON	INR 3,240.00 spent using ICICI Bank Card XX9003 on 14-Dec-26 on AMAZON PAY IN. Avl Limit: INR 1,42,560.00. If not you, call 1800 2080 / SMS BLOCK 9003 to 9215676766
+ho-hdfc-neft-cr	HDFC Bank	BANK	VM-HDFCBK	TRANSACTION	1250000	CREDIT	4821	-	-	-	Money Received - INR 12,500.00 in your A/c XX4821 on 14-12-26 by NEFT from ACME TRADING CO. Avl bal: INR 52,100.00 -HDFC Bank
+ho-hdfc-atm	HDFC Bank	BANK	VM-HDFCBK	TRANSACTION	500000	DEBIT	4821	ATM	CASH_WITHDRAWAL	-	Rs.5000 withdrawn at ATM S1ANMU12 from A/c XX4821 on 14-12-26 at 07:41. Avl Bal Rs.47,100.00. Not you? Call 18002586161
+ho-bob-dr	Bank of Baroda	BANK	BP-BOBTXN	TRANSACTION	74500	DEBIT	6634	-	-	-	Rs.745.00 Dr. from A/C XXXXXX6634 and Cr. to raju.medicals@ybl. Ref:634812900117. AvlBal:Rs12010.55(2026:12:14 13:05:11). Not you? Call 18005700-BOB
+ho-pnb-dr	Punjab National Bank	BANK	BZ-PNBSMS	TRANSACTION	210000	DEBIT	8820	-	-	-	Ac XXXXXXXX8820 Debited with Rs.2100.00 , 14-12-2026 11:20:31 thru UPI:634812900118. Aval Bal Rs.8811.10 CR. Helpline 18001800/18002021-PNB
+ho-canara-cr	Canara Bank	BANK	VM-CANBNK	TRANSACTION	300000	CREDIT	1177	-	-	-	An amount of INR 3,000.00 has been CREDITED to your account XXX1177 on 14/12/2026 towards UPI Ref 634812900119. Total Avail.bal INR 9,450.00. - Canara Bank
+ho-union-dr	Union Bank of India	BANK	AD-UNIONB	TRANSACTION	99900	DEBIT	4410	-	-	-	A/c *4410 Debited for Rs:999.00 on 14-12-2026 11:42:10 by Mob Bk ref no 634812900120 Avl Bal Rs:5231.20.If not you, Call 1800222243 -Union Bank of India
+ho-idfc-dr	IDFC FIRST Bank	BANK	VM-IDFCFB	TRANSACTION	64900	DEBIT	2299	-	-	-	Your A/C XXXXXXX2299 has been debited by INR 649.00 on 14/12/2026 11:15. New balance is INR 22,018.40. IDFC FIRST Bank
+ho-yes-cr	Yes Bank	BANK	VK-YESBNK	TRANSACTION	1000000	CREDIT	5566	-	-	-	INR 10,000.00 credited to YES BANK A/c XXXXXX5566 on 14-12-2026 by IMPS Ref 634812900121. Avl Bal: INR 30,000.00
+ho-indus-cc	IndusInd Bank	CARD	VM-INDUSB	TRANSACTION	185000	DEBIT	4040	CARD	EXPENSE	DECATHLON	Transaction of INR 1850.00 on your IndusInd Bank Credit Card XX4040 at DECATHLON SPORTS on 14-12-2026 is successful. Available Limit INR 98,150.00
+ho-sbicard-spend	SBI Card	CARD	VM-SBICRD	TRANSACTION	45600	DEBIT	8824	CARD	EXPENSE	ZOMATO	Rs.456.00 spent on your SBI Credit Card ending 8824 at ZOMATO LTD on 14/12/26. Trxn. not done by you? Report at https://sbicard.com/Dispute
+ho-axis-cc	Axis Bank	CARD	AD-AXISBK	TRANSACTION	129900	DEBIT	6061	CARD	EXPENSE	MYNTRA	Spent INR 1299\nAxis Bank Card no. XX6061\n14-12-26 21:10:05 IST\nMYNTRA\nAvl Limit: INR 61,200\nNot you? SMS BLOCK 6061 to 919951860002
+ho-onecard	OneCard	CARD	VM-ONECRD	TRANSACTION	54900	DEBIT	3311	CARD	EXPENSE	BOOKMYSHOW	You've spent Rs. 549 on your OneCard credit card ending 3311 at BOOKMYSHOW on 14 Dec. Available limit: Rs. 72,451
+ho-hdfc-cc-pay	HDFC Bank	CARD	VM-HDFCBK	TRANSACTION	2500000	CREDIT	7712	-	CARD_SETTLEMENT	-	DEAR HDFCBANK CARDMEMBER, PAYMENT OF Rs. 25000.00 RECEIVED TOWARDS YOUR CREDIT CARD ENDING WITH 7712 ON 14-12-2026. YOUR AVAILABLE LIMIT IS Rs. 1,50,000.00
+ho-icici-refund	ICICI Bank	CARD	VM-ICICIT	TRANSACTION	79900	CREDIT	9003	-	REFUND	-	Dear Customer, a refund of INR 799.00 from FLIPKART has been credited to your ICICI Bank Credit Card XX9003 on 14-Dec-26.
+ho-paytm-sent	Paytm	PAYMENT	VM-iPaytm	TRANSACTION	20000	DEBIT	-	UPI	-	-	Rs 200 sent to Sharma Vegetables from your Paytm UPI linked Bank of Baroda a/c XX6634. UPI Ref: 634812900122
+ho-amazonpay	Amazon Pay	PAYMENT	VM-AMAZON	TRANSACTION	59900	DEBIT	-	-	-	-	Payment of Rs 599.00 using Amazon Pay balance is successful for order at Airtel Recharge. Ref 634812900123.
+ho-gpay	Google Pay	PAYMENT	VM-GPAYIN	TRANSACTION	45000	DEBIT	-	UPI	-	-	You paid Rs.450 to Fresh Bakes via Google Pay. UPI transaction ID: 634812900124
+ho-groww-sip	Groww	INVEST	VM-GROWWI	TRANSACTION	300000	DEBIT	-	-	INVESTMENT	-	Your SIP installment of Rs.3,000 in Axis Bluechip Fund Direct Growth is successful. Units will be allotted at NAV of 14-Dec-2026. - Groww
+ho-zerodha-fund	Zerodha	INVEST	VM-ZERODH	TRANSACTION	1000000	DEBIT	-	-	INVESTMENT	-	Rs.10,000.00 has been added to your Zerodha trading account via UPI. Ref 634812900125
+ho-lic	LIC	INSURE	VM-LICIND	TRANSACTION	1820000	DEBIT	-	-	INSURANCE	-	Received with thanks Rs.18200.00 towards premium for policy no 998877665 on 14/12/2026. -LIC of India
+ho-bajaj-emi	Bajaj Finserv	LENDER	VM-BFLCMS	TRANSACTION	430000	DEBIT	-	-	DEBT_REPAYMENT	-	Dear Customer, EMI of Rs 4,300 for Loan A/c 4P7654321 has been successfully debited from your bank account on 14-12-2026. Thank you - Bajaj Finance
+ho-neg-otp-axis	Axis Bank	NEG	AD-AXISBK	OTP	-	-	-	-	-	-	OTP for txn of INR 4,999.00 at MAKEMYTRIP on Axis Bank card XX6061 is 551209. Valid for 5 mins. Do not share with anyone - Axis Bank
+ho-neg-collect	Paytm	NEG	VM-iPaytm	REQUEST	-	-	-	-	-	-	Ramesh has requested Rs 1,500 from you on Paytm UPI. Pay or decline on the Paytm app.
+ho-neg-due	HDFC Bank	NEG	VM-HDFCBK	REMINDER	-	-	-	-	-	-	Your HDFC Bank Credit Card XX7712 statement is generated. Total amt due Rs.18,450.00, min amt due Rs.920.00, payment due by 02-JAN-27.
+ho-neg-failed	ICICI Bank	NEG	VK-ICICIT	FAILED	-	-	-	-	-	-	Transaction of INR 2,000.00 on ICICI Bank Card XX9003 at SWIGGY has been declined due to insufficient limit.
+ho-neg-mandate	Axis Bank	NEG	AD-AXISBK	MANDATE	-	-	-	-	-	-	E-mandate of INR 649.00 set up successfully for NETFLIX on Axis Bank Card XX6061. Next debit on 14-Jan-27.
+ho-neg-promo	Kotak Mahindra Bank	NEG	AX-KOTAKB	PROMOTIONAL	-	-	-	-	-	-	Get instant personal loan up to Rs 10,00,000 at 10.99% p.a. on Kotak811. Click kotak.com/pl to apply. T&C
+ho-neg-balance	State Bank of India	NEG	VM-SBIINB	BALANCE	-	-	-	-	-	-	Your A/C X5521 has balance of Rs 12,340.55 as on 14-12-2026 10:00. -SBI

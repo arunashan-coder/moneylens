@@ -20,6 +20,7 @@ class ParserMetricsTest {
         val md = ParserEvaluation.markdown(report)
         File("build/reports/parser").mkdirs()
         File("build/reports/parser/parser-metrics.md").writeText(md)
+        File("build/reports/parser/parser-metrics.json").writeText(ParserEvaluation.json(report))
         File("build/reports/parser/baseline-candidate.txt").writeText(ParserEvaluation.baselineOf(report))
         println(md)
         println("---- BASELINE CANDIDATE ----")
@@ -28,7 +29,8 @@ class ParserMetricsTest {
     }
 
     @Test fun noFalsePositives() {
-        val fp = report.results.filter { !it.fixture.expectsTransaction && it.detected }
+        val holdout = ParserEvaluation.run(ParserEvaluation.loadDir(File(javaClass.classLoader.getResource("parser-holdout")!!.toURI())), received)
+        val fp = (report.results + holdout.results).filter { !it.fixture.expectsTransaction && it.detected }
         assertTrue("Non-transactions recorded as transactions: " + fp.joinToString { it.fixture.id }, fp.isEmpty())
     }
 

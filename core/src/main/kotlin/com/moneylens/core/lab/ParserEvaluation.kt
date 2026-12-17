@@ -191,6 +191,19 @@ object ParserEvaluation {
         failing.forEach { appendLine("- `${it.fixture.id}` (${it.fixture.file}): ${it.problems.joinToString("; ")}") }
     }
 
+    fun json(r: Report): String {
+        fun ratio(x: Ratio) = mapOf("ok" to x.ok, "total" to x.total)
+        return Json.value(mapOf(
+            "fixtures" to r.results.size,
+            "precision" to ratio(r.precision), "recall" to ratio(r.recall), "falsePositives" to r.falsePositives,
+            "amountExact" to ratio(r.amount), "direction" to ratio(r.direction), "mask" to ratio(r.mask), "method" to ratio(r.method),
+            "merchant" to ratio(r.merchant), "eventType" to ratio(r.event), "nonTransactionKind" to ratio(r.nonTransactionKind),
+            "fullyPassing" to ratio(r.passed),
+            "byInstitution" to r.results.groupBy { it.fixture.institution }.mapValues { (_, rs) -> mapOf("fixtures" to rs.size, "passing" to rs.count { it.passed }) },
+            "failures" to r.results.filter { !it.passed }.map { mapOf("id" to it.fixture.id, "problems" to it.problems) },
+        ))
+    }
+
     /** Ids that passed in the baseline but fail now. */
     fun regressions(r: Report, baselinePassing: Set<String>): List<Result> =
         r.results.filter { it.fixture.id in baselinePassing && !it.passed }
