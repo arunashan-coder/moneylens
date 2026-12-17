@@ -17,15 +17,18 @@ object StatementMatcher {
         val reference: String?,
         val name: String,
         val countsInTotals: Boolean,
+        val currency: String = "INR",
     )
 
-    data class Match(val line: StatementLine, val txn: Txn, val confidence: Int, val reasons: List<String>)
+    enum class Kind { CONFIRMED, SUGGESTED }
+
+    data class Match(val line: StatementLine, val txn: Txn, val confidence: Int, val reasons: List<String>, val kind: Kind = Kind.CONFIRMED)
 
     data class Result(
         val matched: List<Match>,
-        /** Strong enough to accept in one tap. */
+        /** Confirmed: may be marked statement-verified. Requires a specific account, an unambiguous pairing and the same currency. */
         val confident: List<Match>,
-        /** Plausible but the user should look. */
+        /** Suggested: shown to the user, never verified automatically. */
         val uncertain: List<Match>,
         /** In the statement, no SMS-based record: candidates to add. */
         val missingFromSms: List<StatementLine>,
@@ -43,10 +46,21 @@ object StatementMatcher {
 
     private fun refDigits(s: String?) = s?.filter { it.isDigit() }?.takeIf { it.length >= 6 }
 
+    private fun nameHit(t: Txn, l: StatementLine): Boolean {
+        val tokens = t.name.uppercase().split(Regex("""[^A-Z0-9]+""")).filter { it.length >= 4 }
+        return tokens.isNotEmpty() && tokens.any { l.description.uppercase().contains(it) }
+    }
+
     fun score(l: StatementLine, t: Txn): Pair<Int, List<String>>? {
-        if (l.amountMinor != t.amountMinor || l.debit != t.debit) return null
+        if (l.debit != t.debit) return null
         val days = kotlin.math.abs(ChronoUnit.DAYS.between(l.date, t.date))
         if (days > 4) return null
+        if (t.currency != "INR") {
+            // Foreign-currency payment: the statement shows the converted rupee amount, so amounts cannot be compared.
+            if (days > 3 || !nameHit(t, l)) return null
+            return 55 to listOf("foreign-currency payment (${t.currency}); rupee amount differs after conversion", "name appears in narration", "$days day(s) apart")
+        }
+        if (l.amountMinor != t.amountMinor) return null
         val reasons = ArrayList<String>()
         var s = 40; reasons += "same amount and direction"
         val lr = refDigits(l.reference) ?: Regex("""\d{9,}""").find(l.description)?.value
@@ -55,30 +69,50 @@ object StatementMatcher {
         when (days) {
             0L -> { s += 25; reasons += "same date" }
             1L -> { s += 15; reasons += "1 day apart" }
-            else -> { s += 5; reasons += "$days days apart" }
+            else -> { s += 5; reasons += "$days days apart (delayed posting)" }
         }
-        val tokens = t.name.uppercase().split(Regex("""[^A-Z0-9]+""")).filter { it.length >= 4 }
-        if (tokens.isNotEmpty() && tokens.any { l.description.uppercase().contains(it) }) { s += 15; reasons += "name appears in narration" }
+        if (nameHit(t, l)) { s += 15; reasons += "name appears in narration" }
         return minOf(s, 99) to reasons
     }
 
-    fun match(lines: List<StatementLine>, txns: List<Txn>): Result {
+    /**
+     * @param accountSpecific false when the user chose "Not sure / all accounts": every match is then only a suggestion,
+     * because the same amount can legitimately appear in several accounts.
+     */
+    fun match(lines: List<StatementLine>, txns: List<Txn>, accountSpecific: Boolean = true): Result {
         val from = lines.minOfOrNull { it.date }; val to = lines.maxOfOrNull { it.date }
         val pool = txns.filter { it.countsInTotals }
         val candidates = ArrayList<Match>()
-        val byAmount = pool.groupBy { it.amountMinor }
-        for (l in lines) for (t in byAmount[l.amountMinor].orEmpty()) {
+        for (l in lines) for (t in pool) {
             score(l, t)?.let { (sc, r) -> if (sc >= MIN) candidates += Match(l, t, sc, r) }
         }
+        val byLine = candidates.groupBy { it.line.index }
+        val byTxn = candidates.groupBy { it.txn.id }
         // Greedy one-to-one assignment, best score first; ties broken by date distance then statement order.
         candidates.sortWith(compareByDescending<Match> { it.confidence }
             .thenBy { kotlin.math.abs(ChronoUnit.DAYS.between(it.line.date, it.txn.date)) }.thenBy { it.line.index })
         val usedL = HashSet<Int>(); val usedT = HashSet<String>(); val matched = ArrayList<Match>()
-        for (c in candidates) if (c.line.index !in usedL && c.txn.id !in usedT) { matched += c; usedL += c.line.index; usedT += c.txn.id }
+        for (c in candidates) if (c.line.index !in usedL && c.txn.id !in usedT) {
+            // Ambiguous: another candidate nearly as strong that is not interchangeable (a different date or payee).
+            // Identical rows (same amount, date and payee) are interchangeable, so pairing them either way is equally correct.
+            val lineRivals = byLine[c.line.index].orEmpty().filter { m ->
+                m.txn.id != c.txn.id && m.confidence >= c.confidence - 10 && (m.txn.date != c.txn.date || m.txn.name != c.txn.name) }
+            val txnRivals = byTxn[c.txn.id].orEmpty().filter { m ->
+                m.line.index != c.line.index && m.confidence >= c.confidence - 10 && (m.line.date != c.line.date || m.line.description != c.line.description) }
+            val rivals = lineRivals + txnRivals
+            val confirmed = accountSpecific && c.confidence >= CONFIDENT && rivals.isEmpty() && c.txn.currency == "INR"
+            val why = when {
+                !accountSpecific -> listOf("no account chosen: same amounts can occur in several accounts")
+                rivals.isNotEmpty() -> listOf("another transaction matches almost as well")
+                else -> emptyList()
+            }
+            matched += c.copy(kind = if (confirmed) Kind.CONFIRMED else Kind.SUGGESTED, reasons = c.reasons + why)
+            usedL += c.line.index; usedT += c.txn.id
+        }
         val missing = lines.filter { it.index !in usedL }
         val notIn = if (from == null || to == null) emptyList() else
             pool.filter { it.id !in usedT && !it.date.isBefore(from) && !it.date.isAfter(to) }
-        return Result(matched.sortedBy { it.line.index }, matched.filter { it.confidence >= CONFIDENT }, matched.filter { it.confidence < CONFIDENT }, missing, notIn)
+        return Result(matched.sortedBy { it.line.index }, matched.filter { it.kind == Kind.CONFIRMED }, matched.filter { it.kind == Kind.SUGGESTED }, missing, notIn)
     }
 }
 
