@@ -608,38 +608,46 @@ fun highlighted(prefix: String, value: String, suffix: String, color: Color) = b
 // ===================================================================== brand
 
 /**
- * The RupeeThread mark: an RT monogram. One continuous mint "thread" forms the T's crossbar and flows into the
- * R's bowl and leg; the upright in the primary text colour is shared by both letters.
- * Geometry (100-unit grid, stroke 10, round caps and joins) matches brand/generate_brand.py.
- * [progress] 0→1 draws the thread along its length, then raises the stem; 1 = the finished mark.
+ * The RupeeThread mark (founder-supplied logo): two threads start at separate transaction points, cross once and
+ * meet at a shared node. Geometry is the supplied 120-unit SVG, unchanged (stroke 8, round caps); brand/generate_brand.py
+ * produces every other asset from the same numbers. [progress] 0→1 grows both threads from their starting points
+ * until they meet; the shared node appears last. [tile] draws the supplied rounded tile behind it.
  */
 @Composable
-fun BrandMark(modifier: Modifier = Modifier, progress: Float = 1f, mono: Color? = null, stemColor: Color? = null) {
+fun BrandMark(modifier: Modifier = Modifier, progress: Float = 1f, mono: Color? = null, tile: Boolean = false) {
     val fin = LocalFin.current
-    val thread = mono ?: if (fin.dark) Palette.Mint else Color(0xFF0D9488)
-    val stem = mono ?: stemColor ?: MaterialTheme.colorScheme.onSurface
+    val dark = fin.dark || tile
+    val g0 = mono ?: if (dark) Color(0xFF7FFFE2) else Color(0xFF0D9488)
+    val g1 = mono ?: if (dark) Color(0xFF0D9488) else Color(0xFF0A6B62)
+    val node = mono ?: if (dark) Color(0xFF5CF3CC) else Color(0xFF0D9488)
     Canvas(modifier) {
-        val s = min(size.width, size.height) / 100f
-        val dx = (size.width - 100f * s) / 2f; val dy = (size.height - 100f * s) / 2f
-        fun x(v: Float) = dx + v * s
-        fun y(v: Float) = dy + v * s
-        val stroke = Stroke(10f * s, cap = StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round)
-        val threadP = (progress / 0.7f).coerceIn(0f, 1f)
-        val stemP = ((progress - 0.5f) / 0.5f).coerceIn(0f, 1f)
-        // Stem: from the base up to the crossbar.
-        if (stemP > 0f) drawLine(stem, Offset(x(41f), y(81f)), Offset(x(41f), y(81f - 62f * stemP)), 10f * s, StrokeCap.Round)
-        // Thread: crossbar → bowl (radius 16) → back to the stem → leg.
-        val full = Path().apply {
-            moveTo(x(19f), y(19f)); lineTo(x(65f), y(19f))
-            arcTo(androidx.compose.ui.geometry.Rect(x(49f), y(19f), x(81f), y(51f)), -90f, 180f, false)
-            lineTo(x(47f), y(51f)); lineTo(x(77f), y(81f))
+        val s = min(size.width, size.height) / 120f
+        val dx = (size.width - 120f * s) / 2f; val dy = (size.height - 120f * s) / 2f
+        fun o(x: Float, y: Float) = Offset(dx + x * s, dy + y * s)
+        if (tile) {
+            drawRoundRect(Color(0xFF122B38), o(4f, 4f), Size(112f * s, 112f * s), CornerRadius(30f * s, 30f * s))
+            drawRoundRect(Color(0xFF26515B), o(4f, 4f), Size(112f * s, 112f * s), CornerRadius(30f * s, 30f * s), style = Stroke(1f * s))
         }
-        if (threadP >= 1f) drawPath(full, thread, style = stroke)
-        else if (threadP > 0f) {
-            val pm = androidx.compose.ui.graphics.PathMeasure().apply { setPath(full, false) }
-            val part = Path(); pm.getSegment(0f, pm.length * threadP, part, true)
-            drawPath(part, thread, style = stroke)
+        val brush = Brush.linearGradient(listOf(g0, g1), start = o(22f, 15f), end = o(95f, 102f))
+        val stroke = Stroke(8f * s, cap = StrokeCap.Round)
+        val threads = listOf(
+            Path().apply { moveTo(o(27f, 83f).x, o(27f, 83f).y); cubicTo(o(18f, 33f).x, o(18f, 33f).y, o(98f, 42f).x, o(98f, 42f).y, o(88f, 21f).x, o(88f, 21f).y) },
+            Path().apply { moveTo(o(29f, 97f).x, o(29f, 97f).y); cubicTo(o(97f, 90f).x, o(97f, 90f).y, o(25f, 21f).x, o(25f, 21f).y, o(88f, 21f).x, o(88f, 21f).y) },
+        )
+        val startP = (progress / 0.15f).coerceIn(0f, 1f)          // the two starting points appear
+        val drawP = ((progress - 0.1f) / 0.75f).coerceIn(0f, 1f)  // threads grow towards each other
+        val joinP = ((progress - 0.85f) / 0.15f).coerceIn(0f, 1f) // the shared node completes the mark
+        if (startP > 0f) { drawCircle(node, 5f * s * startP, o(27f, 83f)); drawCircle(node, 5f * s * startP, o(29f, 97f)) }
+        threads.forEach { full ->
+            if (drawP >= 1f) drawPath(full, brush, style = stroke)
+            else if (drawP > 0f) {
+                val pm = androidx.compose.ui.graphics.PathMeasure().apply { setPath(full, false) }
+                val part = Path(); pm.getSegment(0f, pm.length * drawP, part, true)
+                drawPath(part, brush, style = stroke)
+            }
         }
+        if (startP >= 1f) { drawCircle(node, 5f * s, o(27f, 83f)); drawCircle(node, 5f * s, o(29f, 97f)) }
+        if (joinP > 0f) drawCircle(node, 6f * s * joinP, o(88f, 21f))
     }
 }
 

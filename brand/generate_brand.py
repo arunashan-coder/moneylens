@@ -19,31 +19,38 @@ MIDNIGHT = "#0B1525"; MIDNIGHT_2 = "#101C2E"; CARD = "#162235"; BORDER = "#29405
 MINT = "#4CE5BA"; EMERALD = "#0D9488"; ACCENT = "#7FFFE2"; LAVENDER = "#A89CFF"
 TEXT = "#F8FAFC"; TEXT_2 = "#9EB8C9"; INK = "#0B1525"; PAPER = "#FFFFFF"; INK_2 = "#4A5D70"
 
-# ---------------------------------------------------------------- mark geometry, 100 x 100 grid
-# "Thread" (mint): T crossbar flowing into the R bowl and leg, one continuous line.
-# "Stem" (primary text colour): the upright shared by R and T.
-SW = 10.0
-STEM = ((41.0, 19.0), (41.0, 81.0))
-THREAD = [("M", 19, 19), ("H", 65), ("A", 16, 65, 51), ("H", 47), ("L", 77, 81)]
+# ---------------------------------------------------------------- mark geometry (founder-supplied logo, 120 x 120 grid)
+# Two threads start at separate transaction points, cross once and meet at a shared node: separate
+# transactions joined into one story. Paths, stroke and colours are taken unchanged from the supplied SVG.
+GRID = 120.0
+THREADS = ["M27 83 C18 33 98 42 88 21", "M29 97 C97 90 25 21 88 21"]
+NODES = [(27, 83, 5), (29, 97, 5), (88, 21, 6)]
+SW = 8.0
+TILE_BG = "#122B38"; TILE_EDGE = "#26515B"; NODE = "#5CF3CC"
+GRAD = ("#7FFFE2", "#0D9488")            # thread gradient on dark
+GRAD_LIGHT = ("#0D9488", "#0A6B62")      # deeper variant so the mark holds contrast on white
+NODE_LIGHT = "#0D9488"
+_gid = [0]
 
-def thread_d(s=1.0, dx=0.0, dy=0.0):
-    f = lambda v: f"{v:.2f}"
-    out = []
-    for seg in THREAD:
-        if seg[0] == "M": out.append(f"M{f(seg[1]*s+dx)},{f(seg[2]*s+dy)}")
-        elif seg[0] == "H": out.append(f"H{f(seg[1]*s+dx)}")
-        elif seg[0] == "A": out.append(f"A{f(seg[1]*s)},{f(seg[1]*s)} 0 0,1 {f(seg[2]*s+dx)},{f(seg[3]*s+dy)}")
-        elif seg[0] == "L": out.append(f"L{f(seg[1]*s+dx)},{f(seg[2]*s+dy)}")
-    return " ".join(out)
+def mark(s, dx, dy, on="dark", mono=None):
+    """The mark (no tile) scaled from the 120 grid by s and placed at (dx, dy)."""
+    _gid[0] += 1; gid = f"tg{_gid[0]}"
+    if mono:
+        stroke, node, defs = mono, mono, ""
+    else:
+        g0, g1 = GRAD if on == "dark" else GRAD_LIGHT
+        defs = (f'<defs><linearGradient id="{gid}" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="{g0}"/>'
+                f'<stop offset="100%" stop-color="{g1}"/></linearGradient></defs>')
+        stroke, node = f"url(#{gid})", NODE if on == "dark" else NODE_LIGHT
+    paths = "".join(f'<path d="{d}" fill="none" stroke="{stroke}" stroke-width="{SW}" stroke-linecap="round"/>' for d in THREADS)
+    dots = "".join(f'<circle cx="{x}" cy="{y}" r="{r}" fill="{node}"/>' for x, y, r in NODES)
+    return f'{defs}<g transform="translate({dx:.2f},{dy:.2f}) scale({s:.4f})">{paths}{dots}</g>'
 
-def stem_d(s=1.0, dx=0.0, dy=0.0):
-    (x1, y1), (x2, y2) = STEM
-    return f"M{x1*s+dx:.2f},{y1*s+dy:.2f} L{x2*s+dx:.2f},{y2*s+dy:.2f}"
-
-def mark(s, dx, dy, stem=TEXT, thread=MINT):
-    st = f'stroke-width="{SW*s:.2f}" stroke-linecap="round" stroke-linejoin="round" fill="none"'
-    return (f'<path d="{stem_d(s,dx,dy)}" stroke="{stem}" {st}/>'
-            f'<path d="{thread_d(s,dx,dy)}" stroke="{thread}" {st}/>')
+def tile(s, dx, dy, edge=True):
+    """The supplied rounded tile with the mark, as in the original file."""
+    e = f' stroke="{TILE_EDGE}" stroke-width="1"' if edge else ""
+    return (f'<g transform="translate({dx:.2f},{dy:.2f}) scale({s:.4f})"><rect x="4" y="4" width="112" height="112" rx="30" fill="{TILE_BG}"{e}/></g>'
+            + mark(s, dx, dy))
 
 def wordmark(x, y, size, rupee=TEXT, thread=MINT, anchor="start"):
     return (f'<text x="{x}" y="{y}" text-anchor="{anchor}" font-family="Plus Jakarta Sans" font-weight="800" '
@@ -73,45 +80,46 @@ DESC = "Your Personal Financial Intelligence App"
 
 # ---------------------------------------------------------------- core logo set
 def build_svgs():
+    import shutil
+    shutil.rmtree(os.path.join(OUT, "svg"), ignore_errors=True); shutil.rmtree(os.path.join(OUT, "png"), ignore_errors=True)
+    # the supplied file, kept verbatim as the master
+    svg("svg/master-logo-tile.svg", 120, 120, tile(1, 0, 0))
     # icon-only marks (transparent)
-    svg("svg/mark-on-dark.svg", 100, 100, mark(1, 0, 0))
-    svg("svg/mark-on-light.svg", 100, 100, mark(1, 0, 0, stem=INK, thread=EMERALD))
-    svg("svg/mark-mono-white.svg", 100, 100, mark(1, 0, 0, stem=PAPER, thread=PAPER))
-    svg("svg/mark-mono-black.svg", 100, 100, mark(1, 0, 0, stem=INK, thread=INK))
-    # app-icon tile (rounded square) used for Play, social and favicon
-    tile = rect(512, 512, MIDNIGHT, 112) + mark(3.4, 86, 86)
-    svg("svg/app-icon-512.svg", 512, 512, tile)
-    svg("svg/play-store-icon-512.svg", 512, 512, rect(512, 512, MIDNIGHT) + mark(3.4, 86, 86))  # Play applies its own mask
-    svg("svg/favicon.svg", 64, 64, rect(64, 64, MIDNIGHT, 14) + mark(0.52, 6, 6))
+    svg("svg/mark-on-dark.svg", 120, 120, mark(1, 0, 0))
+    svg("svg/mark-on-light.svg", 120, 120, mark(1, 0, 0, on="light"))
+    svg("svg/mark-mono-white.svg", 120, 120, mark(1, 0, 0, mono=PAPER))
+    svg("svg/mark-mono-black.svg", 120, 120, mark(1, 0, 0, mono=INK))
+    # app icon tile, Play icon (full square: Play applies its own mask), favicon
+    svg("svg/app-icon-512.svg", 512, 512, tile(512/120, 0, 0))
+    svg("svg/play-store-icon-512.svg", 512, 512, rect(512, 512, TILE_BG) + mark(3.6, 40, 40))
+    svg("svg/favicon.svg", 64, 64, tile(64/120, 0, 0, edge=False))
     # wordmarks
     svg("svg/wordmark-on-dark.svg", 620, 110, wordmark(0, 82, 96))
     svg("svg/wordmark-on-light.svg", 620, 110, wordmark(0, 82, 96, rupee=INK, thread=EMERALD))
-    # horizontal lockups (transparent)
-    def horiz(stem, thread, rupee, thr, tag_fill):
-        return mark(1.2, 0, 0, stem, thread) + wordmark(140, 76, 72, rupee, thr) + text(142, 112, 22, TAG, tag_fill, 500)
-    svg("svg/logo-horizontal-on-dark.svg", 640, 124, horiz(TEXT, MINT, TEXT, MINT, TEXT_2))
-    svg("svg/logo-horizontal-on-light.svg", 640, 124, horiz(INK, EMERALD, INK, EMERALD, INK_2))
-    svg("svg/logo-horizontal-mono-white.svg", 640, 124, horiz(PAPER, PAPER, PAPER, PAPER, PAPER))
-    svg("svg/logo-horizontal-mono-black.svg", 640, 124, horiz(INK, INK, INK, INK, INK))
+    # horizontal lockups (transparent): mark 120 grid at s=1.0 → 120 px tall
+    def horiz(on, rupee, thr, tag_fill, mono=None):
+        return mark(1.3, -24, -12, on=on, mono=mono) + wordmark(124, 78, 72, rupee, thr) + text(126, 114, 22, TAG, tag_fill, 500)
+    svg("svg/logo-horizontal-on-dark.svg", 640, 128, horiz("dark", TEXT, MINT, TEXT_2))
+    svg("svg/logo-horizontal-on-light.svg", 640, 128, horiz("light", INK, EMERALD, INK_2))
+    svg("svg/logo-horizontal-mono-white.svg", 640, 128, horiz("dark", PAPER, PAPER, PAPER, mono=PAPER))
+    svg("svg/logo-horizontal-mono-black.svg", 640, 128, horiz("light", INK, INK, INK, mono=INK))
     # stacked lockups
-    def stacked(stem, thread, rupee, thr, tag_fill):
-        return mark(1.6, 140, 0, stem, thread) + wordmark(220, 236, 68, rupee, thr, "middle") + text(220, 276, 22, TAG, tag_fill, 500, "middle")
-    svg("svg/logo-stacked-on-dark.svg", 440, 296, stacked(TEXT, MINT, TEXT, MINT, TEXT_2))
-    svg("svg/logo-stacked-on-light.svg", 440, 296, stacked(INK, EMERALD, INK, EMERALD, INK_2))
+    def stacked(on, rupee, thr, tag_fill):
+        return mark(1.4, 136, 0, on=on) + wordmark(220, 236, 68, rupee, thr, "middle") + text(220, 276, 22, TAG, tag_fill, 500, "middle")
+    svg("svg/logo-stacked-on-dark.svg", 440, 296, stacked("dark", TEXT, MINT, TEXT_2))
+    svg("svg/logo-stacked-on-light.svg", 440, 296, stacked("light", INK, EMERALD, INK_2))
     # with background (dark / light)
-    svg("svg/logo-horizontal-dark-background.svg", 760, 220, rect(760, 220, MIDNIGHT) + f'<g transform="translate(60,48)">{horiz(TEXT, MINT, TEXT, MINT, TEXT_2)}</g>')
-    svg("svg/logo-horizontal-light-background.svg", 760, 220, rect(760, 220, PAPER) + f'<g transform="translate(60,48)">{horiz(INK, EMERALD, INK, EMERALD, INK_2)}</g>')
+    svg("svg/logo-horizontal-dark-background.svg", 760, 220, rect(760, 220, MIDNIGHT) + f'<g transform="translate(60,46)">{horiz("dark", TEXT, MINT, TEXT_2)}</g>')
+    svg("svg/logo-horizontal-light-background.svg", 760, 220, rect(760, 220, PAPER) + f'<g transform="translate(60,46)">{horiz("light", INK, EMERALD, INK_2)}</g>')
     # social, Play feature graphic, presentation title slide
-    svg("svg/social-profile-400.svg", 400, 400, rect(400, 400, MIDNIGHT) + mark(2.6, 70, 70))
+    svg("svg/social-profile-400.svg", 400, 400, rect(400, 400, TILE_BG) + mark(2.6, 44, 46))
     svg("svg/social-cover-1500x500.svg", 1500, 500, rect(1500, 500, MIDNIGHT) + thread_motif(1500, 500)
-        + mark(2.2, 150, 140) + wordmark(420, 250, 110) + text(424, 310, 36, TAG, TEXT_2))
+        + tile(2.2, 140, 118) + wordmark(440, 250, 110) + text(444, 310, 36, TAG, TEXT_2))
     svg("svg/play-feature-graphic-1024x500.svg", 1024, 500, rect(1024, 500, MIDNIGHT) + thread_motif(1024, 500)
-        + mark(2.0, 90, 150) + wordmark(330, 245, 88) + text(333, 300, 30, TAG, TEXT_2) + text(333, 345, 24, DESC, MINT, 600))
+        + tile(1.9, 80, 136) + wordmark(340, 245, 88) + text(343, 300, 30, TAG, TEXT_2) + text(343, 345, 24, DESC, MINT, 600))
     svg("svg/presentation-title-1920x1080.svg", 1920, 1080, rect(1920, 1080, MIDNIGHT) + thread_motif(1920, 1080)
-        + mark(2.4, 180, 380) + wordmark(470, 520, 132) + text(476, 600, 44, TAG, TEXT_2)
-        + text(476, 1000, 26, "RupeeThread™ · Your money. Your story. Your control.", TEXT_2))
-    # concept sheet: the three directions explored
-    svg("svg/concept-directions.svg", 1200, 520, concept_sheet())
+        + tile(2.4, 170, 356) + wordmark(490, 520, 132) + text(496, 600, 44, TAG, TEXT_2)
+        + text(496, 1000, 26, "RupeeThread™ · Your money. Your story. Your control.", TEXT_2))
 
 def thread_motif(w, h):
     """A faint single thread with three transaction points on it, used only as a background accent."""
@@ -127,53 +135,41 @@ def thread_motif(w, h):
     dots = "".join(f'<circle cx="{x:.0f}" cy="{yy:.0f}" r="6" fill="{MINT}" fill-opacity="0.45"/>' for x, yy in pts)
     return f'<path d="{d}" fill="none" stroke="{MINT}" stroke-opacity="0.18" stroke-width="3"/>' + dots
 
-def concept_sheet():
-    out = rect(1200, 520, MIDNIGHT)
-    # A: continuous thread through three transaction points
-    a = (f'<path d="M40,150 C80,150 80,90 120,90 C160,90 160,40 200,40" fill="none" stroke="{MINT}" stroke-width="12" stroke-linecap="round"/>'
-         + "".join(f'<circle cx="{x}" cy="{y}" r="13" fill="{TEXT}"/>' for x, y in [(40, 150), (120, 90), (200, 40)]))
-    # B: rupee sign drawn as one thread
-    b = (f'<path d="M50,40 H190 M50,80 H190 M80,40 C150,40 150,120 80,120 L180,190" fill="none" stroke="{MINT}" stroke-width="12" stroke-linecap="round" stroke-linejoin="round"/>')
-    # C: RT monogram (selected)
-    c = mark(1.9, 25, 0)
-    for i, (g, title, note) in enumerate([
-        (a, "A · The Financial Thread", ["Connected points.", "Reads as a generic growth icon."]),
-        (b, "B · The Rupee Thread", ["Recognisable ₹, but close to", "payment-app iconography."]),
-        (c, "C · RT Monogram (selected)", ["One thread forms T, R bowl and leg;", "shared stem. Clear at 24 px."]),
-    ]):
-        x = 40 + i * 390
-        out += f'<g transform="translate({x+60},90)">{g}</g>'
-        out += text(x, 360, 24, title, MINT if i == 2 else TEXT, 700)
-        for k, ln in enumerate(note): out += text(x, 395 + k * 24, 17, ln, TEXT_2, 500)
-    out += text(40, 50, 28, "RupeeThread · logo directions", TEXT, 800)
-    return out
-
 # ---------------------------------------------------------------- Android VectorDrawables
-def vector(path, size_dp, viewport, paths):
-    body = "".join(paths)
-    xml = (f'<?xml version="1.0" encoding="utf-8"?>\n<!-- Generated by brand/generate_brand.py. Do not edit by hand. -->\n'
-           f'<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="{size_dp}dp" android:height="{size_dp}dp" '
-           f'android:viewportWidth="{viewport}" android:viewportHeight="{viewport}">\n{body}</vector>\n')
+def vector(path, size_dp, viewport, body):
+    xml = (f'<?xml version="1.0" encoding="utf-8"?>\n<!-- Generated by brand/generate_brand.py from the supplied RupeeThread logo. Do not edit by hand. -->\n'
+           f'<vector xmlns:android="http://schemas.android.com/apk/res/android" xmlns:aapt="http://schemas.android.com/aapt" '
+           f'android:width="{size_dp}dp" android:height="{size_dp}dp" android:viewportWidth="{viewport}" android:viewportHeight="{viewport}">\n{body}</vector>\n')
     for d in (RES, os.path.join(OUT, "android")):
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, path), "w") as f: f.write(xml)
 
-def vpath(d, color, w):
-    return (f'  <path android:pathData="{d}" android:strokeColor="{color}" android:strokeWidth="{w:.2f}" '
-            f'android:strokeLineCap="round" android:strokeLineJoin="round"/>\n')
+# Mark bounds in the 120 grid (stroke and nodes included): x 22.3–94.9, y 15–102 → centre (58.6, 58.5).
+CX, CY = 58.6, 58.5
+
+def vmark(scale, centre, colour=None, node_colour=None, sw=SW):
+    tx, ty = centre - CX * scale, centre - CY * scale
+    out = f'  <group android:translateX="{tx:.3f}" android:translateY="{ty:.3f}" android:scaleX="{scale:.4f}" android:scaleY="{scale:.4f}">\n'
+    for d in THREADS:
+        if colour:
+            out += f'    <path android:pathData="{d}" android:strokeColor="{colour}" android:strokeWidth="{sw}" android:strokeLineCap="round"/>\n'
+        else:
+            out += (f'    <path android:pathData="{d}" android:strokeWidth="{sw}" android:strokeLineCap="round"><aapt:attr name="android:strokeColor">'
+                    f'<gradient android:type="linear" android:startX="22" android:startY="15" android:endX="95" android:endY="102">'
+                    f'<item android:offset="0" android:color="{GRAD[0]}"/><item android:offset="1" android:color="{GRAD[1]}"/></gradient></aapt:attr></path>\n')
+    for x, y, r in NODES:
+        out += f'    <path android:pathData="M{x - r},{y} a{r},{r} 0 1,0 {2 * r},0 a{r},{r} 0 1,0 {-2 * r},0" android:fillColor="{node_colour or colour or NODE}"/>\n'
+    return out + "  </group>\n"
 
 def build_vectors():
-    # Adaptive icon: 108 viewport, content inside the 66 safe zone → mark scaled to 60 units.
-    s, o = 0.60, 24.0
-    vector("ic_launcher_foreground.xml", 108, 108, [vpath(stem_d(s, o, o), TEXT, SW*s), vpath(thread_d(s, o, o), MINT, SW*s)])
-    vector("ic_launcher_monochrome.xml", 108, 108, [vpath(stem_d(s, o, o), "#FFFFFFFF", SW*s), vpath(thread_d(s, o, o), "#FFFFFFFF", SW*s)])
-    vector("ic_launcher_background.xml", 108, 108, [f'  <path android:pathData="M0,0h108v108h-108z" android:fillColor="{MIDNIGHT}"/>\n'])
-    # Splash icon: the system masks to a circle of 2/3 the size; keep the mark within it.
-    s2, o2 = 0.46, 31.0
-    vector("ic_splash_mark.xml", 108, 108, [vpath(stem_d(s2, o2, o2), TEXT, SW*s2), vpath(thread_d(s2, o2, o2), MINT, SW*s2)])
-    # Notification icon: white silhouette, 24 dp, full-bleed (status bar tints it).
-    s3, o3 = 0.24, 0.0
-    vector("ic_stat_rupeethread.xml", 24, 24, [vpath(stem_d(s3, o3, o3), "#FFFFFFFF", 2.6), vpath(thread_d(s3, o3, o3), "#FFFFFFFF", 2.6)])
+    # Adaptive icon (108 viewport): background is the supplied tile colour; the mark sits inside the 66 dp safe zone.
+    vector("ic_launcher_background.xml", 108, 108, f'  <path android:pathData="M0,0h108v108h-108z" android:fillColor="{TILE_BG}"/>\n')
+    vector("ic_launcher_foreground.xml", 108, 108, vmark(0.61, 54))
+    vector("ic_launcher_monochrome.xml", 108, 108, vmark(0.61, 54, colour="#FFFFFFFF"))
+    # Splash icon: the system crops to a circle 2/3 of the icon; keep the mark well inside it.
+    vector("ic_splash_mark.xml", 108, 108, vmark(0.56, 54))
+    # Notification icon: white silhouette, 24 dp, slightly heavier stroke so it survives status-bar size.
+    vector("ic_stat_rupeethread.xml", 24, 24, vmark(0.25, 12, colour="#FFFFFFFF", sw=10))
 
 def build_pngs():
     for f in sorted(os.listdir(os.path.join(OUT, "svg"))):
@@ -183,6 +179,7 @@ def build_pngs():
     for size in (24, 48, 96, 192, 512):
         png("svg/app-icon-512.svg", size, size, f"png/app-icon-{size}.png")
     png("svg/mark-on-dark.svg", 1024, 1024, "png/mark-on-dark-1024.png")
+    png("svg/master-logo-tile.svg", 1024, 1024, "png/master-logo-tile-1024.png")
     png("svg/logo-horizontal-on-dark.svg", 1920, None, "png/logo-horizontal-on-dark-1920.png")
 
 if __name__ == "__main__":

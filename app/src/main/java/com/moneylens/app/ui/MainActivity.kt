@@ -381,7 +381,7 @@ private fun BrandIntro(onFinished: () -> Unit) {
         contentAlignment = Alignment.Center) {
         MoneyLensTheme(themeMode = ThemeMode.DARK) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                BrandMark(Modifier.size(112.dp), progress = draw.value, stemColor = Palette.Cloud)
+                BrandMark(Modifier.size(120.dp), progress = draw.value, tile = true)
                 Spacer(Modifier.height(24.dp))
                 Wordmark(Modifier.graphicsLayer { alpha = word.value; translationY = (1f - word.value) * 12f }, style = MaterialTheme.typography.displaySmall)
                 Spacer(Modifier.height(8.dp))
