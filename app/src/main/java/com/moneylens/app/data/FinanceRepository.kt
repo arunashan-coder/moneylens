@@ -615,7 +615,7 @@ class FinanceRepository(
             }
             if (o.includeSmsText) {
             progress("Writing bank messages")
-            x.startSheet("Bank SMS", listOf("Received date", "Time", "Sender", "MoneyLens verdict", "Message type", "Transaction ID",
+            x.startSheet("Bank SMS", listOf("Received date", "Time", "Sender", "RupeeThread verdict", "Message type", "Transaction ID",
                 "Amount", "Direction", "Nature", "Merchant", "Message text", "Note"),
                 listOf(11, 7, 12, 14, 14, 9, 12, 9, 22, 24, 90, 40))
             for (m in db.sources().allStored()) {
@@ -633,7 +633,7 @@ class FinanceRepository(
             }
             if (inbox != null && o.includeSmsText && o.includeInboxAudit && inbox.hasReadPermission()) {
                 progress("Reading SMS inbox")
-                x.startSheet("Inbox audit", listOf("Received date", "Time", "Sender", "What MoneyLens sees", "In MoneyLens?", "Amount", "Direction",
+                x.startSheet("Inbox audit", listOf("Received date", "Time", "Sender", "What RupeeThread sees", "In RupeeThread?", "Amount", "Direction",
                     "Merchant / counterparty", "Account", "Reference", "Message text"),
                     listOf(11, 7, 12, 22, 12, 12, 9, 26, 9, 16, 90))
                 var n = 0

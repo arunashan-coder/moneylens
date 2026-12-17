@@ -105,16 +105,16 @@ fun DiagnosticsScreen(back: () -> Unit, open: (String) -> Unit, vm: DiagnosticsV
                         OutlinedButton(onClick = { appInfo() }) { Text("Open App info") }
                     }
                     if (!health.batteryUnrestricted || health.backgroundRestricted) {
-                        Text("Vivo phones stop background apps aggressively. In App info → Battery (or Power usage), choose \"Unrestricted\" / allow background activity, and turn on Auto-start for MoneyLens if your phone shows that option. Then lock MoneyLens in Recents (pull its card down or tap the lock icon) so a clean-up sweep does not close it.",
+                        Text("Vivo phones stop background apps aggressively. In App info → Battery (or Power usage), choose \"Unrestricted\" / allow background activity, and turn on Auto-start for RupeeThread if your phone shows that option. Then lock RupeeThread in Recents (pull its card down or tap the lock icon) so a clean-up sweep does not close it.",
                             style = MaterialTheme.typography.bodyMedium)
                         OutlinedButton(onClick = {
                             runCatching { ctx.startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                                 .onFailure { appInfo() }
                         }) { Text("Open battery settings") }
                     }
-                    Text("When Android blocks real-time delivery, MoneyLens re-reads the inbox when you open it, after a restart and about every two hours, and adds alerts it finds. Alerts that were deleted from the inbox before a re-read, or that use a format MoneyLens cannot read (see Review centre, Not understood), can still be missed.",
+                    Text("When Android blocks real-time delivery, RupeeThread re-reads the inbox when you open it, after a restart and about every two hours, and adds alerts it finds. Alerts that were deleted from the inbox before a re-read, or that use a format RupeeThread cannot read (see Review centre, Not understood), can still be missed.",
                         style = MaterialTheme.typography.bodySmall, color = fin.muted)
-                    Text("If you \"Force stop\" the app, Android blocks all its background work until you open it again. This is an Android rule, not something MoneyLens can override.",
+                    Text("If you \"Force stop\" the app, Android blocks all its background work until you open it again. This is an Android rule, not something RupeeThread can override.",
                         style = MaterialTheme.typography.bodySmall, color = fin.muted)
                     OutlinedButton(onClick = { open("import") }) { Text("Import older messages") }
                     val rw by vm.recheckWork.collectAsStateWithLifecycle()

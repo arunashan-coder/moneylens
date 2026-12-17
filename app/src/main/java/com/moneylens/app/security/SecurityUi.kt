@@ -52,7 +52,7 @@ fun LockScreen(auth: AuthController, pinConfigured: Boolean) {
         Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             com.moneylens.app.ui.components.BrandMark(Modifier.size(96.dp))
             Spacer(Modifier.height(24.dp))
-            Text("MoneyLens is locked", style = MaterialTheme.typography.headlineMedium)
+            Text("RupeeThread is locked", style = MaterialTheme.typography.headlineMedium)
             Text("Your financial data is encrypted on this phone.", style = MaterialTheme.typography.bodyMedium, color = fin.muted, modifier = Modifier.padding(top = 6.dp))
             auth.status?.let { Text(it, style = MaterialTheme.typography.bodyMedium, color = fin.warning, modifier = Modifier.padding(top = 12.dp)) }
             Spacer(Modifier.height(32.dp))
@@ -61,7 +61,7 @@ fun LockScreen(auth: AuthController, pinConfigured: Boolean) {
             if (pinConfigured) {
                 Spacer(Modifier.height(12.dp))
                 com.moneylens.app.ui.components.SecondaryButton("Use app PIN", Modifier.fillMaxWidth().widthIn(max = 420.dp), icon = com.moneylens.app.ui.theme.MLIcons.lock) {
-                    auth.askPin("Unlock MoneyLens") { r -> AppLock.unlock(r); auth.status = if (r is AuthResult.Success) null else auth.describe(r) }
+                    auth.askPin("Unlock RupeeThread") { r -> AppLock.unlock(r); auth.status = if (r is AuthResult.Success) null else auth.describe(r) }
                 }
             }
             if (!pinConfigured && !auth.systemUsable() && !auth.deviceSecure()) {
@@ -158,8 +158,8 @@ fun SecuritySetupScreen(auth: AuthController, prefs: Prefs, pinConfigured: Boole
     val scope = rememberCoroutineScope()
     val system = auth.systemUsable() || auth.deviceSecure()
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        Text("Secure MoneyLens", style = MaterialTheme.typography.headlineMedium)
-        Text("MoneyLens now always asks you to unlock it. Bank alerts keep being recorded in the background while it is locked.")
+        Text("Secure RupeeThread", style = MaterialTheme.typography.headlineMedium)
+        Text("RupeeThread now always asks you to unlock it. Bank alerts keep being recorded in the background while it is locked.")
         if (system) {
             Text("Recommended: your phone's fingerprint, face or screen lock.", style = MaterialTheme.typography.titleMedium)
             Button(onClick = {
@@ -169,7 +169,7 @@ fun SecuritySetupScreen(auth: AuthController, prefs: Prefs, pinConfigured: Boole
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Use fingerprint / face / screen lock") }
         } else {
-            Text("This phone has no screen lock. Create an app PIN to protect MoneyLens (setting a phone screen lock is also strongly recommended).",
+            Text("This phone has no screen lock. Create an app PIN to protect RupeeThread (setting a phone screen lock is also strongly recommended).",
                 style = MaterialTheme.typography.bodyMedium)
         }
         OutlinedButton(onClick = { creatingPin = true }, modifier = Modifier.fillMaxWidth()) {

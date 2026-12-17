@@ -82,6 +82,8 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.em
+import com.moneylens.app.ui.theme.Palette
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.input.ImeAction
@@ -606,64 +608,83 @@ fun highlighted(prefix: String, value: String, suffix: String, color: Color) = b
 // ===================================================================== brand
 
 /**
- * The MoneyLens mark ("Lens Spark"): an open lens ring, three rising insight bars and a spark.
- * Geometry matches brand/generate_brand.py. [progress] 0→1 animates ring, bars and spark in sequence.
+ * The RupeeThread mark (founder-supplied logo): two threads start at separate transaction points, cross once and
+ * meet at a shared node. Geometry is the supplied 120-unit SVG, unchanged (stroke 8, round caps); brand/generate_brand.py
+ * produces every other asset from the same numbers. [progress] 0→1 grows both threads from their starting points
+ * until they meet; the shared node appears last. [tile] draws the supplied rounded tile behind it.
  */
 @Composable
-fun BrandMark(modifier: Modifier = Modifier, progress: Float = 1f, mono: Color? = null) {
+fun BrandMark(modifier: Modifier = Modifier, progress: Float = 1f, mono: Color? = null, tile: Boolean = false) {
     val fin = LocalFin.current
-    val mint = mono ?: Color(0xFF4BE8BC); val teal = mono ?: Color(0xFF14B892); val lav = mono ?: Color(0xFFA99BFF)
+    val dark = fin.dark || tile
+    val g0 = mono ?: if (dark) Color(0xFF7FFFE2) else Color(0xFF0D9488)
+    val g1 = mono ?: if (dark) Color(0xFF0D9488) else Color(0xFF0A6B62)
+    val node = mono ?: if (dark) Color(0xFF5CF3CC) else Color(0xFF0D9488)
     Canvas(modifier) {
-        val s = min(size.width, size.height) / 100f
-        fun o(x: Float, y: Float) = Offset(x * s, y * s)
-        val ringP = (progress / 0.55f).coerceIn(0f, 1f)
-        val barsP = ((progress - 0.35f) / 0.4f).coerceIn(0f, 1f)
-        val sparkP = ((progress - 0.65f) / 0.35f).coerceIn(0f, 1f)
-        // ring: centre (46,55) r 30, open between -84° and -16°
-        val r = 30f * s
-        val tl = Offset(46f * s - r, 55f * s - r)
-        val sweepTotal = 360f - 68f
-        drawArc(Brush.linearGradient(listOf(teal, mint), start = o(16f, 85f), end = o(76f, 25f)), -16f, sweepTotal * ringP, false, tl, Size(r * 2, r * 2),
-            style = Stroke(9f * s, cap = StrokeCap.Round))
-        // bars
-        listOf(34f to 10f, 46f to 17f, 58f to 25f).forEachIndexed { i, (cx, h) ->
-            val bp = ((barsP * 3f) - i).coerceIn(0f, 1f)
-            val hh = h * bp * s
-            if (hh > 0f) drawRoundRect(mint, Offset((cx - 4f) * s, 67f * s - hh), Size(8f * s, hh), CornerRadius(4f * s, 4f * s))
+        val s = min(size.width, size.height) / 120f
+        val dx = (size.width - 120f * s) / 2f; val dy = (size.height - 120f * s) / 2f
+        fun o(x: Float, y: Float) = Offset(dx + x * s, dy + y * s)
+        if (tile) {
+            drawRoundRect(Color(0xFF122B38), o(4f, 4f), Size(112f * s, 112f * s), CornerRadius(30f * s, 30f * s))
+            drawRoundRect(Color(0xFF26515B), o(4f, 4f), Size(112f * s, 112f * s), CornerRadius(30f * s, 30f * s), style = Stroke(1f * s))
         }
-        // spark
-        if (sparkP > 0f) {
-            val cx = 77f * s; val cy = 21f * s; val rr = 12.5f * s * sparkP; val k = 0.18f * rr
-            val p = Path().apply {
-                moveTo(cx, cy - rr); quadraticTo(cx + k, cy - k, cx + rr, cy); quadraticTo(cx + k, cy + k, cx, cy + rr)
-                quadraticTo(cx - k, cy + k, cx - rr, cy); quadraticTo(cx - k, cy - k, cx, cy - rr); close()
+        val brush = Brush.linearGradient(listOf(g0, g1), start = o(22f, 15f), end = o(95f, 102f))
+        val stroke = Stroke(8f * s, cap = StrokeCap.Round)
+        val threads = listOf(
+            Path().apply { moveTo(o(27f, 83f).x, o(27f, 83f).y); cubicTo(o(18f, 33f).x, o(18f, 33f).y, o(98f, 42f).x, o(98f, 42f).y, o(88f, 21f).x, o(88f, 21f).y) },
+            Path().apply { moveTo(o(29f, 97f).x, o(29f, 97f).y); cubicTo(o(97f, 90f).x, o(97f, 90f).y, o(25f, 21f).x, o(25f, 21f).y, o(88f, 21f).x, o(88f, 21f).y) },
+        )
+        val startP = (progress / 0.15f).coerceIn(0f, 1f)          // the two starting points appear
+        val drawP = ((progress - 0.1f) / 0.75f).coerceIn(0f, 1f)  // threads grow towards each other
+        val joinP = ((progress - 0.85f) / 0.15f).coerceIn(0f, 1f) // the shared node completes the mark
+        if (startP > 0f) { drawCircle(node, 5f * s * startP, o(27f, 83f)); drawCircle(node, 5f * s * startP, o(29f, 97f)) }
+        threads.forEach { full ->
+            if (drawP >= 1f) drawPath(full, brush, style = stroke)
+            else if (drawP > 0f) {
+                val pm = androidx.compose.ui.graphics.PathMeasure().apply { setPath(full, false) }
+                val part = Path(); pm.getSegment(0f, pm.length * drawP, part, true)
+                drawPath(part, brush, style = stroke)
             }
-            drawPath(p, Brush.linearGradient(listOf(lav, if (mono != null) mono else Color.White), start = Offset(cx - rr, cy + rr), end = Offset(cx + rr, cy - rr)))
         }
+        if (startP >= 1f) { drawCircle(node, 5f * s, o(27f, 83f)); drawCircle(node, 5f * s, o(29f, 97f)) }
+        if (joinP > 0f) drawCircle(node, 6f * s * joinP, o(88f, 21f))
     }
 }
 
-/** "Money" + accented "Lens" wordmark. */
+/** The wordmark: "Rupee" in the primary text colour, "Thread" in the signature mint (deep green on light backgrounds). */
 @Composable
 fun Wordmark(modifier: Modifier = Modifier, style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.headlineSmall, maxLines: Int = Int.MAX_VALUE) {
     val fin = LocalFin.current
     Text(buildAnnotatedString {
-        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append("Money") }
-        withStyle(SpanStyle(color = fin.brand)) { append("Lens") }
-    }, modifier, style = style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold), maxLines = maxLines, softWrap = maxLines != 1)
+        withStyle(SpanStyle(color = MaterialTheme.colorScheme.onSurface)) {
+            append("Rupe")
+            // Brand kerning: close the e–T pair slightly so the two colours read as one word.
+            withStyle(SpanStyle(letterSpacing = (-0.045).em)) { append("e") }
+        }
+        withStyle(SpanStyle(color = fin.brand)) { append("Thread") }
+    }, modifier.semantics { contentDescription = "RupeeThread" }, style = style.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, letterSpacing = (-0.02).em),
+        maxLines = maxLines, softWrap = maxLines != 1)
 }
 
 /** Brand lock-up used in the top bar: mark + wordmark + tagline. */
 @Composable
-fun BrandLockup(modifier: Modifier = Modifier, tagline: String? = "Your money, clearly") {
-    Row(modifier, verticalAlignment = Alignment.CenterVertically) {
-        BrandMark(Modifier.size(40.dp))
+fun BrandLockup(modifier: Modifier = Modifier, tagline: String? = BrandCopy.TAGLINE) {
+    Row(modifier.semantics(mergeDescendants = true) {}, verticalAlignment = Alignment.CenterVertically) {
+        BrandMark(Modifier.size(36.dp))
         Spacer(Modifier.width(10.dp))
         Column {
             Wordmark(style = MaterialTheme.typography.titleLarge, maxLines = 1)
             if (tagline != null) Text(tagline, style = MaterialTheme.typography.bodySmall, color = LocalFin.current.muted, maxLines = 1)
         }
     }
+}
+
+/** User-facing brand copy in one place. Internal identifiers (package, database, keys) intentionally keep legacy names. */
+object BrandCopy {
+    const val NAME = "RupeeThread"
+    const val TAGLINE = "Every rupee has a story."
+    const val SECONDARY = "Your money. Your story. Your control."
+    const val DESCRIPTOR = "Your Personal Financial Intelligence App"
 }
 
 /** Visibility wrapper with a fade, for banners that come and go. */

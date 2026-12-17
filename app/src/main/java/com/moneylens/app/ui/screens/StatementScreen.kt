@@ -55,7 +55,7 @@ fun StatementScreen(back: () -> Unit, vm: StatementViewModel = hiltViewModel()) 
 
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         BackTitle("Check against a statement", back)
-        Text("Compare a bank or card statement with what MoneyLens recorded from SMS. Matching transactions are marked as statement-verified, and you choose which missing ones to add. The file is read on this phone only and is not stored or sent anywhere.",
+        Text("Compare a bank or card statement with what RupeeThread recorded from SMS. Matching transactions are marked as statement-verified, and you choose which missing ones to add. The file is read on this phone only and is not stored or sent anywhere.",
             style = MaterialTheme.typography.bodySmall, color = fin.muted)
 
         SectionTitle("1. Which account is this statement for?")

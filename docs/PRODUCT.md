@@ -1,10 +1,12 @@
 # Product requirements and UI specification (summary)
 
+> **RupeeThread** is the product formerly called MoneyLens. Internal identifiers (package `com.moneylens.app`, database `moneylens.db`, Keystore aliases, `.mlbackup` files) keep their original names so existing installs upgrade in place. See docs/brand/BRANDING_CHANGE_REPORT.md.
+
 ## Goal
 Replace Axio with an app that captures every bank alert reliably, never double-counts, and explains its reasoning, while keeping all data on the phone.
 
 ## Problems addressed (from Axio usage)
-| Axio problem | MoneyLens response |
+| Axio problem | RupeeThread response |
 |---|---|
 | Missed / delayed transactions | Real-time receiver plus inbox reconciliation with visible sync health |
 | Wrong categories, unknown merchants | Merchant knowledge base, learned corrections, rules, review queue |

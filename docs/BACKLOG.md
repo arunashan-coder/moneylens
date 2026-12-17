@@ -1,5 +1,7 @@
 # Feature backlog (MoSCoW)
 
+> **RupeeThread** is the product formerly called MoneyLens. Internal identifiers (package `com.moneylens.app`, database `moneylens.db`, Keystore aliases, `.mlbackup` files) keep their original names so existing installs upgrade in place. See docs/brand/BRANDING_CHANGE_REPORT.md.
+
 Status key: **Implemented** (code written, not yet compiled/tested), **Tested** (automated tests passing in CI), **Partial**, **Planned**, **Blocked**. Statuses move to Tested only after a green CI run, and to Device-verified only after the acceptance checklist.
 
 ## Must (Phase 1)

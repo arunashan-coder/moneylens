@@ -1,0 +1,23 @@
+diff --git a/core/src/main/kotlin/com/moneylens/core/BulkReview.kt b/core/src/main/kotlin/com/moneylens/core/BulkReview.kt
+index b6b18db..b4a8e97 100644
+--- a/core/src/main/kotlin/com/moneylens/core/BulkReview.kt
++++ b/core/src/main/kotlin/com/moneylens/core/BulkReview.kt
+@@ -97 +97 @@ object BulkReview {
+-            return Suggestion(cat, ev, 95, listOf("You told MoneyLens to treat \"${g.first().displayName}\" as ${Categories.name(cat ?: g.first().categoryId)}"))
++            return Suggestion(cat, ev, 95, listOf("You told RupeeThread to treat \"${g.first().displayName}\" as ${Categories.name(cat ?: g.first().categoryId)}"))
+@@ -116 +116 @@ object BulkReview {
+-                listOf("MoneyLens already put $n of these ${g.size} in ${Categories.name(top)}; it was not fully sure"))
++                listOf("RupeeThread already put $n of these ${g.size} in ${Categories.name(top)}; it was not fully sure"))
+diff --git a/core/src/main/kotlin/com/moneylens/core/security/BackupCrypto.kt b/core/src/main/kotlin/com/moneylens/core/security/BackupCrypto.kt
+index d501e57..2fb5fd6 100644
+--- a/core/src/main/kotlin/com/moneylens/core/security/BackupCrypto.kt
++++ b/core/src/main/kotlin/com/moneylens/core/security/BackupCrypto.kt
+@@ -43 +43 @@ object BackupCrypto {
+-    class UnsupportedVersion(v: Int) : Exception("This backup was made by a newer MoneyLens (format $v). Update the app first.")
++    class UnsupportedVersion(v: Int) : Exception("This backup was made by a newer RupeeThread (format $v). Update the app first.")
+@@ -112 +112 @@ object BackupCrypto {
+-        if (file.size > MAX_FILE_BYTES) throw TooLarge("This file is larger than any MoneyLens backup should be.")
++        if (file.size > MAX_FILE_BYTES) throw TooLarge("This file is larger than any RupeeThread backup should be.")
+@@ -156 +156 @@ object BackupCrypto {
+-        if (file.size < 4 + 2 + 2 + 4 + 1 + 1 + 4 + 16 || !file.copyOfRange(0, 4).contentEquals(MAGIC)) throw NotABackup("This is not a MoneyLens backup file.")
++        if (file.size < 4 + 2 + 2 + 4 + 1 + 1 + 4 + 16 || !file.copyOfRange(0, 4).contentEquals(MAGIC)) throw NotABackup("This is not a RupeeThread backup file.")

@@ -502,7 +502,7 @@ class SettingsViewModel @Inject constructor(val repo: FinanceRepository, @Applic
     fun secure(v: Boolean) = viewModelScope.launch { p.setScreenshotProtection(v) }
     fun loadDemo() = viewModelScope.launch { repo.loadDemo(); message.value = "Demo data added. Every demo row carries a DEMO badge." }
     fun removeDemo() = viewModelScope.launch { repo.removeDemo(); message.value = "Demo data removed." }
-    fun deleteAll() = viewModelScope.launch { repo.deleteEverything(); message.value = "All MoneyLens data deleted." }
+    fun deleteAll() = viewModelScope.launch { repo.deleteEverything(); message.value = "All RupeeThread data deleted." }
     fun deleteRule(id: Long) = viewModelScope.launch { repo.deleteRule(id) }
     fun deleteOverride(key: String) = viewModelScope.launch { repo.deleteOverride(key) }
 
@@ -532,7 +532,7 @@ class SettingsViewModel @Inject constructor(val repo: FinanceRepository, @Applic
         } catch (e: Exception) { -2 }
         exporting.value = null
         message.value = when {
-            n >= 0 -> "Exported $n transactions (unencrypted file: it is no longer protected by the MoneyLens lock)."
+            n >= 0 -> "Exported $n transactions (unencrypted file: it is no longer protected by the RupeeThread lock)."
             n == -1 -> "Export failed: could not open the file."
             else -> "Export failed. Please try again."
         }

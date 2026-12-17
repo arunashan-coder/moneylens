@@ -94,7 +94,8 @@ fun ReviewScreen(back: () -> Unit, open: (String) -> Unit, vm: ReviewViewModel =
     val transfers = items.filter { it.txn.reviewReason == ReviewReason.TRANSFER_SUGGESTED }
     val others = items.filter { it.txn.reviewReason !in setOf(ReviewReason.PROBABLE_DUPLICATE, ReviewReason.TRANSFER_SUGGESTED) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
-        BackTitle("Review centre", back)
+        BackTitle("Connect the Threads", back)
+        Text("Review and organise related transactions.", style = MaterialTheme.typography.bodyMedium, color = LocalFin.current.muted, modifier = Modifier.padding(start = 16.dp, bottom = 4.dp))
         val groups by vm.groups.collectAsStateWithLifecycle()
         val last by vm.lastBatch.collectAsStateWithLifecycle()
         val decisions = groups.count { it.kind == com.moneylens.core.BulkReview.Kind.CATEGORY || it.kind == com.moneylens.core.BulkReview.Kind.TYPE }
@@ -346,7 +347,7 @@ fun InsightsScreen(open: (String) -> Unit, vm: InsightsViewModel = hiltViewModel
         androidx.compose.ui.graphics.Brush.verticalGradient(listOf(fin.canvasTop, MaterialTheme.colorScheme.background), endY = 900f))) {
         val wide = maxWidth > 700.dp
         val header: @Composable () -> Unit = {
-            com.moneylens.app.ui.components.ScreenHeader("Insights", "Where it went, what changed")
+            com.moneylens.app.ui.components.ScreenHeader("Insights", "The chapters of your money story: where it went, what changed")
             com.moneylens.app.ui.components.PeriodPill(period, Modifier.padding(top = 10.dp)) { vm.period.value = it }
         }
         val compare: @Composable () -> Unit = { CompareCards(st) }

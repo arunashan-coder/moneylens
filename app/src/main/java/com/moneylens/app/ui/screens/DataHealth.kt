@@ -138,7 +138,7 @@ fun DataHealthScreen(back: () -> Unit, open: (String) -> Unit, vm: DataHealthVie
     LaunchedEffect(Unit) { vm.load() }
     Column(Modifier.fillMaxSize().statusBarsPadding().verticalScroll(rememberScrollState()).padding(16.dp)) {
         BackTitle("Data health", back)
-        Text("How complete and reliable your MoneyLens records are. Tap an item to resolve it.", style = MaterialTheme.typography.bodySmall, color = fin.muted)
+        Text("How complete and reliable your RupeeThread records are. Tap an item to resolve it.", style = MaterialTheme.typography.bodySmall, color = fin.muted)
         SectionTitle("Quality")
         AppCard(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {

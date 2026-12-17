@@ -94,7 +94,7 @@ object BulkReview {
     fun suggest(g: List<Item>, kind: Kind, k: Knowledge): Suggestion? {
         val key = g.firstNotNullOfOrNull { it.merchantKey }
         if (key != null) k.overrides[key]?.let { (cat, ev) ->
-            return Suggestion(cat, ev, 95, listOf("You told MoneyLens to treat \"${g.first().displayName}\" as ${Categories.name(cat ?: g.first().categoryId)}"))
+            return Suggestion(cat, ev, 95, listOf("You told RupeeThread to treat \"${g.first().displayName}\" as ${Categories.name(cat ?: g.first().categoryId)}"))
         }
         if (key != null) k.confirmed[key]?.takeIf { it.isNotEmpty() }?.let { cats ->
             val (top, n) = cats.groupingBy { it }.eachCount().maxByOrNull { it.value }!!
@@ -113,7 +113,7 @@ object BulkReview {
             val (top, n) = current.groupingBy { it }.eachCount().maxByOrNull { it.value }!!
             val share = n * 100 / g.size
             if (share >= 50) return Suggestion(top, null, (45 + share * 40 / 100).coerceAtMost(85),
-                listOf("MoneyLens already put $n of these ${g.size} in ${Categories.name(top)}; it was not fully sure"))
+                listOf("RupeeThread already put $n of these ${g.size} in ${Categories.name(top)}; it was not fully sure"))
         }
         nameHints.firstOrNull { (re, _) -> re.containsMatchIn(g.first().displayName) }?.let { (re, cat) ->
             val word = re.find(g.first().displayName)?.value ?: ""

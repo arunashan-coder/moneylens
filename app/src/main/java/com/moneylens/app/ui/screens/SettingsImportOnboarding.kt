@@ -106,7 +106,7 @@ fun SettingsScreen(back: () -> Unit, open: (String) -> Unit, vm: SettingsViewMod
                     com.moneylens.app.ui.components.MLChip(l, s.landingTab == r) { vm.landingTab(r) }
                 }
             }
-            Text("Takes effect the next time MoneyLens opens.", style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(top = 8.dp))
+            Text("Takes effect the next time RupeeThread opens.", style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(top = 8.dp))
             TextButton(onClick = { vm.replayTour() }) { Text("Show the quick tour again") }
         }
 
@@ -174,26 +174,26 @@ fun SettingsScreen(back: () -> Unit, open: (String) -> Unit, vm: SettingsViewMod
                 OutlinedButton(onClick = { open("import") }) { Text("Import SMS history") }
                 OutlinedButton(onClick = { open("statement") }) { Text("Check against a bank statement") }
                 OutlinedButton(onClick = { open("diagnostics") }) { Text("Sync health") }
-                OutlinedButton(onClick = { open("review") }) { Text("Review centre") }
+                OutlinedButton(onClick = { open("review") }) { Text("Connect the Threads (review)") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { vm.loadDemo() }) { Text("Add demo data") }
                     OutlinedButton(onClick = { vm.removeDemo() }) { Text("Remove demo data") }
                 }
-                TextButton(onClick = { confirmDelete = true }) { Text("Delete all MoneyLens data", color = fin.expense) }
+                TextButton(onClick = { confirmDelete = true }) { Text("Delete all RupeeThread data", color = fin.expense) }
             }
         }
         Spacer(Modifier.height(40.dp))
     }
     if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false },
         title = { Text("Delete everything?") },
-        text = { Text("All transactions, accounts, rules and settings stored by MoneyLens on this phone will be erased. Your SMS inbox is not touched. This cannot be undone.") },
-        confirmButton = { TextButton(onClick = { confirmDelete = false; auth.require("Delete all MoneyLens data") { vm.deleteAll() } }) { Text("Delete", color = fin.expense) } },
+        text = { Text("All transactions, accounts, rules and settings stored by RupeeThread on this phone will be erased. Your SMS inbox is not touched. This cannot be undone.") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; auth.require("Delete all RupeeThread data") { vm.deleteAll() } }) { Text("Delete", color = fin.expense) } },
         dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } })
     if (exportDialog) ExportDialog(onDismiss = { exportDialog = false }) { format, opts ->
         exportDialog = false
         auth.require("Export unencrypted data") {
             pending = format to opts
-            exportLauncher.launch("MoneyLens-$stamp.${format.ext}")
+            exportLauncher.launch("RupeeThread-$stamp.${format.ext}")
         }
     }
 }
@@ -225,7 +225,7 @@ private fun ExportDialog(onDismiss: () -> Unit, onExport: (SettingsViewModel.Exp
                 Text("Text that could act as a spreadsheet formula is neutralised.", style = MaterialTheme.typography.bodySmall)
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     androidx.compose.material3.Checkbox(ack, { ack = it })
-                    Text("I understand this file is NOT encrypted. Once saved outside MoneyLens, it is not protected by the app lock.", style = MaterialTheme.typography.bodySmall)
+                    Text("I understand this file is NOT encrypted. Once saved outside RupeeThread, it is not protected by the app lock.", style = MaterialTheme.typography.bodySmall)
                 }
             }
         },
@@ -259,7 +259,7 @@ fun ImportPanel(vm: ImportViewModel, onFinished: (() -> Unit)? = null) {
     val fin = LocalFin.current
     val running = info?.state == WorkInfo.State.RUNNING || info?.state == WorkInfo.State.ENQUEUED
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("How far back should MoneyLens read your bank messages?", style = MaterialTheme.typography.bodyLarge)
+        Text("How far back should RupeeThread read your bank messages?", style = MaterialTheme.typography.bodyLarge)
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             importChoices.take(3).forEachIndexed { i, (label, _) -> FilterChip(choice == i, { choice = i }, { Text(label) }, enabled = !running) }
         }
@@ -314,11 +314,11 @@ fun OnboardingScreen(onDone: () -> Unit, vm: ImportViewModel = hiltViewModel(), 
     val smsLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { _ ->
         smsGranted = hasSms(ctx); askedOnce = true
     }
-    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { step = 4 }
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { step = 7 }
     LaunchedEffect(step) { smsGranted = hasSms(ctx) }
     fun appInfo() = ctx.startActivity(Intent(AndroidSettings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)))
 
-    val total = 8
+    val total = 11
     Column(Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(fin.canvasTop, MaterialTheme.colorScheme.background), endY = 1200f))
         .statusBarsPadding().navigationBarsPadding()) {
         // progress
@@ -337,28 +337,50 @@ fun OnboardingScreen(onDone: () -> Unit, vm: ImportViewModel = hiltViewModel(), 
         when (st) {
             0 -> {
                 Spacer(Modifier.height(24.dp))
-                val draw = remember { androidx.compose.animation.core.Animatable(0f) }
-                LaunchedEffect(Unit) { draw.animateTo(1f, androidx.compose.animation.core.tween(900)) }
+                val still = com.moneylens.app.ui.components.reducedMotion()
+                val draw = remember { androidx.compose.animation.core.Animatable(if (still) 1f else 0f) }
+                LaunchedEffect(Unit) { draw.animateTo(1f, androidx.compose.animation.core.tween(700)) }
                 com.moneylens.app.ui.components.BrandMark(Modifier.size(88.dp), progress = draw.value)
                 com.moneylens.app.ui.components.Wordmark(style = MaterialTheme.typography.displaySmall)
-                Text("Know where every rupee goes.", style = MaterialTheme.typography.headlineSmall)
-                Text("MoneyLens turns the transaction alerts your banks already send into a clear, private picture of your money.",
-                    style = MaterialTheme.typography.bodyLarge, color = fin.muted)
-                ValueCard(com.moneylens.app.ui.theme.MLIcons.bolt, fin.brand, "Automatic", "Spending, income, EMIs, investments and transfers, sorted as alerts arrive.")
-                ValueCard(com.moneylens.app.ui.theme.MLIcons.insights, fin.lavender, "Clear", "Real spending, net of refunds and card bills. Nothing counted twice.")
-                ValueCard(com.moneylens.app.ui.theme.MLIcons.autoAwesome, fin.info, "Answers", "Ask in plain English: \"how much on fuel this year?\"")
+                OnbTitle("Every rupee has a story.", "Every payment, every salary credit and every investment is part of your financial life. RupeeThread brings the pieces together.")
                 com.moneylens.app.ui.components.PrimaryButton("Get started") { step = 1 }
+                TextButton(onClick = { step = 5 }) { Text("Skip the story") }
             }
             1 -> {
-                OnbTitle("Private by design", "Your financial life stays on this phone.")
-                ValueCard(com.moneylens.app.ui.theme.MLIcons.wifi, fin.brand, "No internet access", "This edition has no internet permission at all. Nothing can be sent anywhere.")
-                ValueCard(com.moneylens.app.ui.theme.MLIcons.lock, fin.lavender, "Encrypted", "Your data is stored in an encrypted database and protected by an app lock.")
-                ValueCard(com.moneylens.app.ui.theme.MLIcons.shield, fin.income, "Only money alerts", "OTPs and personal messages are skipped and never stored.")
-                ValueCard(com.moneylens.app.ui.theme.MLIcons.visibilityOff, fin.warning, "No ads, no tracking", "No loan offers, no analytics, no cloud account.")
+                OnbTitle("Let your transactions tell the story", "Automatically organise financial transactions from your bank alerts. Less manual entry. More financial clarity.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.bolt, fin.brand, "Automatic", "Bank, card and payment-app alerts become transactions as they arrive.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.autoAwesome, fin.lavender, "Explained", "Each transaction shows why it was classified the way it was. You can correct it once and RupeeThread remembers.")
                 com.moneylens.app.ui.components.PrimaryButton("Continue") { step = 2 }
+                TextButton(onClick = { step = 5 }) { Text("Skip the story") }
             }
             2 -> {
-                OnbTitle("How MoneyLens uses your SMS", null)
+                OnbTitle("Not all money moved is money spent", "RupeeThread separates actual spending from transfers between your own accounts, investments, credit card bill payments and loan EMIs, so the same money isn't counted twice.")
+                com.moneylens.app.ui.components.FlowChips {
+                    listOf("Spending" to fin.expense, "Own-account transfer" to fin.transfer, "Investment" to fin.investment, "Card bill payment" to fin.info, "Loan EMI" to fin.debt, "Income" to fin.income)
+                        .forEach { (t, c) -> com.moneylens.app.ui.components.StatusPill(t, c) }
+                }
+                Text("Some items still need your judgement. Those are flagged for review, never guessed silently.", style = MaterialTheme.typography.bodyMedium, color = fin.muted)
+                com.moneylens.app.ui.components.PrimaryButton("Continue") { step = 3 }
+                TextButton(onClick = { step = 5 }) { Text("Skip the story") }
+            }
+            3 -> {
+                OnbTitle("Your finances stay yours", "In this offline edition your financial records are processed and stored privately on this device. No advertising. No unnecessary access.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.wifi, fin.brand, "No internet access", "This edition has no internet permission at all, so it cannot send your data anywhere.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.lock, fin.lavender, "Encrypted and locked", "Records are kept in an encrypted database behind an app lock.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.shield, fin.income, "Only money alerts", "OTPs and personal messages are skipped and never stored.")
+                ValueCard(com.moneylens.app.ui.theme.MLIcons.visibilityOff, fin.warning, "No ads, no tracking", "No loan offers, no analytics, no cloud account.")
+                com.moneylens.app.ui.components.PrimaryButton("Continue") { step = 4 }
+            }
+            4 -> {
+                OnbTitle("Begin your story", "Three short steps, and you can change any of them later.")
+                CheckLine("Allow RupeeThread to read bank alerts (explained on the next screen)", false)
+                CheckLine("Choose how far back to read your history", false)
+                CheckLine("Protect the app with fingerprint, face or a PIN", false)
+                Text("Then your first insights appear on Home.", style = MaterialTheme.typography.bodyMedium, color = fin.muted)
+                com.moneylens.app.ui.components.PrimaryButton("Begin") { step = 5 }
+            }
+            5 -> {
+                OnbTitle("How RupeeThread uses your SMS", null)
                 com.moneylens.app.ui.components.MLCard { Text(SMS_DISCLOSURE, style = MaterialTheme.typography.bodyMedium) }
                 var showPolicy by remember { mutableStateOf(false) }
                 TextButton(onClick = { showPolicy = true }) { Text("Read the privacy policy") }
@@ -370,7 +392,7 @@ fun OnboardingScreen(onDone: () -> Unit, vm: ImportViewModel = hiltViewModel(), 
                         Icon(com.moneylens.app.ui.theme.MLIcons.checkCircle, null, tint = fin.income); Spacer(Modifier.width(8.dp))
                         Text("SMS access granted.", color = fin.income, style = MaterialTheme.typography.titleSmall)
                     }
-                    com.moneylens.app.ui.components.PrimaryButton("Continue") { step = 3 }
+                    com.moneylens.app.ui.components.PrimaryButton("Continue") { step = 6 }
                 } else {
                     com.moneylens.app.ui.components.PrimaryButton("Agree and allow SMS access") { smsLauncher.launch(arrayOf(Manifest.permission.READ_SMS, Manifest.permission.RECEIVE_SMS)) }
                     if (askedOnce) {
@@ -384,45 +406,45 @@ fun OnboardingScreen(onDone: () -> Unit, vm: ImportViewModel = hiltViewModel(), 
                             }
                         }
                     }
-                    TextButton(onClick = { step = 3 }) { Text("Don't allow (manual entry only)") }
+                    TextButton(onClick = { step = 6 }) { Text("Don't allow (manual entry only)") }
                 }
             }
-            3 -> {
+            6 -> {
                 OnbTitle("Stay in the loop", "Optional: a short note when a transaction is recorded, so you know capture is working. Amounts stay hidden unless you choose to show them.")
                 com.moneylens.app.ui.components.PrimaryButton("Allow notifications", icon = com.moneylens.app.ui.theme.MLIcons.notifications) {
-                    if (Build.VERSION.SDK_INT >= 33) { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) } else { step = 4 }
+                    if (Build.VERSION.SDK_INT >= 33) { notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS) } else { step = 7 }
                 }
-                TextButton(onClick = { step = 4 }) { Text("Skip") }
+                TextButton(onClick = { step = 7 }) { Text("Skip") }
             }
-            4 -> {
-                OnbTitle("Who is who", "So money moved between your own accounts isn't counted as spending, tell MoneyLens your name as it appears in bank messages. Optional.")
+            7 -> {
+                OnbTitle("Who is who", "So money moved between your own accounts isn't counted as spending, tell RupeeThread your name as it appears in bank messages. Optional.")
                 OutlinedTextField(name, { name = it }, label = { Text("Your name") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
                 OutlinedTextField(family, { family = it }, label = { Text("Family members (comma separated)") }, modifier = Modifier.fillMaxWidth())
                 com.moneylens.app.ui.components.PrimaryButton("Continue") {
                     if (name.isNotBlank()) settingsVm.owners(name)
                     if (family.isNotBlank()) settingsVm.family(family)
-                    step = if (smsGranted) 5 else 6
+                    step = if (smsGranted) 8 else 9
                 }
             }
-            5 -> {
+            8 -> {
                 OnbTitle("Read your past messages", "Choose how far back to look. It runs on the phone and you can keep using the app.")
-                ImportPanel(vm, onFinished = { step = 6 })
-                TextButton(onClick = { step = 6 }) { Text("Skip for now") }
+                ImportPanel(vm, onFinished = { step = 9 })
+                TextButton(onClick = { step = 9 }) { Text("Skip for now") }
             }
-            6 -> {
+            9 -> {
                 OnbTitle("Keep it running on Vivo", "Vivo's battery manager can stop apps in the background, a common reason transactions are missed.")
                 com.moneylens.app.ui.components.MLCard {
-                    Text("1. App info → Battery → choose \"Unrestricted\" (or allow background activity).\n2. If you see \"Auto-start\", turn it on for MoneyLens.\n3. In Recents, lock the MoneyLens card so clean-up doesn't close it.",
+                    Text("1. App info → Battery → choose \"Unrestricted\" (or allow background activity).\n2. If you see \"Auto-start\", turn it on for RupeeThread.\n3. In Recents, lock the RupeeThread card so clean-up doesn't close it.",
                         style = MaterialTheme.typography.bodyMedium)
                 }
-                Text("If something is still missed, MoneyLens re-reads the inbox whenever you open it and every couple of hours, so it catches up.", color = fin.muted, style = MaterialTheme.typography.bodySmall)
+                Text("If something is still missed, RupeeThread re-reads the inbox whenever you open it and every couple of hours, so it catches up.", color = fin.muted, style = MaterialTheme.typography.bodySmall)
                 com.moneylens.app.ui.components.SecondaryButton("Open App info") { appInfo() }
-                com.moneylens.app.ui.components.PrimaryButton("Continue") { step = 7 }
+                com.moneylens.app.ui.components.PrimaryButton("Continue") { step = 10 }
             }
             else -> {
                 Spacer(Modifier.height(16.dp))
                 com.moneylens.app.ui.components.IconTile(com.moneylens.app.ui.theme.MLIcons.checkCircle, fin.income, size = 72.dp, iconSize = 40.dp)
-                OnbTitle("You're all set", "Next, protect MoneyLens with your fingerprint, face or a PIN.")
+                OnbTitle("You're all set", "Next, protect RupeeThread with your fingerprint, face or a PIN.")
                 CheckLine("Bank SMS access", smsGranted)
                 CheckLine("Your names added", name.isNotBlank())
                 CheckLine("App lock (next step)", false)
@@ -476,15 +498,15 @@ private fun hasSms(ctx: android.content.Context) =
 
 /** Prominent in-app disclosure shown before the SMS permission request (Google Play User Data policy). */
 const val SMS_DISCLOSURE =
-    "MoneyLens reads the SMS messages on this phone to find transaction alerts from banks, cards, UPI apps, lenders and investment services.\n\n" +
+    "RupeeThread reads the SMS messages on this phone to find transaction alerts from banks, cards, UPI apps, lenders and investment services.\n\n" +
     "• It reads your existing messages once to build your history, and new messages as they arrive, including when the app is closed.\n" +
     "• From each alert it keeps the amount, date, the last digits of the account or card, the merchant or payee and the reference. The alert text itself is kept only if \"Keep SMS text\" is on (you can switch it off and erase stored text at any time).\n" +
     "• OTPs, personal messages, promotions and other non-financial messages are checked on the phone and discarded. They are never stored.\n" +
-    "• Nothing is sent off your phone or shared with anyone. MoneyLens has no internet permission, no ads and no analytics.\n\n" +
-    "Tap \"Agree and allow\" to continue to Android's permission prompt, or \"Don't allow\" to use MoneyLens with manual entries only."
+    "• Nothing is sent off your phone or shared with anyone. RupeeThread has no internet permission, no ads and no analytics.\n\n" +
+    "Tap \"Agree and allow\" to continue to Android's permission prompt, or \"Don't allow\" to use RupeeThread with manual entries only."
 
 const val PRIVACY_POLICY_SUMMARY =
-    "MoneyLens processes financial SMS alerts entirely on your phone to show your spending, income, transfers, investments and loan payments.\n\n" +
+    "RupeeThread processes financial SMS alerts entirely on your phone to show your spending, income, transfers, investments and loan payments.\n\n" +
     "Data used: SMS messages (read on the phone; only financial alerts are kept, as transactions), and details you add yourself.\n\n" +
     "Storage: an encrypted database on this phone. Android cloud backup is disabled; encrypted backups are created only when you ask, protected by your passphrase, and saved where you choose.\n\n" +
     "Sharing: none. This edition has no internet access and contains no advertising, analytics or crash-reporting software. Nothing is sold or transferred.\n\n" +

@@ -103,13 +103,13 @@ object SecurityInspector {
         val cert = signingCertSha256(context)
         out += when {
             cert == null -> Item("App signature", Level.WARNING, "Could not read the signing certificate.")
-            cert.equals(EXPECTED_RELEASE_CERT_SHA256, true) -> Item("App signature", Level.VERIFIED, "Signed with your MoneyLens release key ($cert).")
+            cert.equals(EXPECTED_RELEASE_CERT_SHA256, true) -> Item("App signature", Level.VERIFIED, "Signed with your RupeeThread release key ($cert).")
             BuildConfig.DEBUG -> Item("App signature", Level.INFO, "Debug test build ($cert).")
             else -> Item("App signature", Level.FAILED, "Signed with an unexpected key ($cert). This copy may have been modified. Do not trust it with your data.")
         }
         val debuggable = ai.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
         if (debuggable && !BuildConfig.DEBUG) out += Item("Debuggable", Level.FAILED, "Release build marked debuggable: possible tampering.")
-        if (Debug.isDebuggerConnected()) out += Item("Debugger", Level.WARNING, "A debugger is attached to MoneyLens right now.")
+        if (Debug.isDebuggerConnected()) out += Item("Debugger", Level.WARNING, "A debugger is attached to RupeeThread right now.")
         val rootSigns = rootIndicators()
         out += if (rootSigns.isEmpty()) Item("Device integrity", Level.INFO, "No common root indicators found (this cannot prove the phone is not rooted).")
         else Item("Device integrity", Level.WARNING, "Root indicators found: ${rootSigns.joinToString()}. Other apps with root access could read app data.")

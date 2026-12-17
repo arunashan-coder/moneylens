@@ -1,11 +1,13 @@
 # Google Play SMS permission declaration pack (draft)
 
+> **RupeeThread** is the product formerly called MoneyLens. Internal identifiers (package `com.moneylens.app`, database `moneylens.db`, Keystore aliases, `.mlbackup` files) keep their original names so existing installs upgrade in place. See docs/brand/BRANDING_CHANGE_REPORT.md.
+
 Status: **draft for the commercial edition. Not submitted. No Google approval has been requested or received.**
 Prepared 16 December 2026 against the SMS and Call Log Permissions policy and the Play Console Permissions Declaration Form as published at that date. Re-check both before submitting, because the policy changes several times a year.
 
 ## 1. Which exception applies
 
-Google Play only lets an app request SMS permissions if it is the default SMS handler, or if it qualifies for a listed exception. MoneyLens is not an SMS app, so it relies on the exception called **"SMS-based money management"**. Google describes this exception as covering apps that track and manage budgets. The permissions it can cover are READ_SMS, RECEIVE_MMS, RECEIVE_SMS and RECEIVE_WAP_PUSH, and every use is subject to Google Play review and approval. Exceptions are also granted only when there is no other way to deliver the app's core function.
+Google Play only lets an app request SMS permissions if it is the default SMS handler, or if it qualifies for a listed exception. RupeeThread is not an SMS app, so it relies on the exception called **"SMS-based money management"**. Google describes this exception as covering apps that track and manage budgets. The permissions it can cover are READ_SMS, RECEIVE_MMS, RECEIVE_SMS and RECEIVE_WAP_PUSH, and every use is subject to Google Play review and approval. Exceptions are also granted only when there is no other way to deliver the app's core function.
 
 | Permission | Requested | Why |
 |---|---|---|
@@ -15,7 +17,7 @@ Google Play only lets an app request SMS permissions if it is the default SMS ha
 
 ## 2. Core functionality statement (for the declaration form)
 
-> MoneyLens is a personal money-management app. Its core function is to build and maintain the user's record of spending, income, transfers, investments and loan payments automatically from the transaction alerts that Indian banks, card issuers, UPI apps and investment services send by SMS. Without SMS access the app cannot record transactions, which is the main purpose of the app. Users can still add entries by hand, but SMS reading is what the app exists to do.
+> RupeeThread is a personal money-management app. Its core function is to build and maintain the user's record of spending, income, transfers, investments and loan payments automatically from the transaction alerts that Indian banks, card issuers, UPI apps and investment services send by SMS. Without SMS access the app cannot record transactions, which is the main purpose of the app. Users can still add entries by hand, but SMS reading is what the app exists to do.
 >
 > READ_SMS is used once when the user first allows it, to import existing financial alerts, and afterwards only to catch up on alerts received while the app was not running. RECEIVE_SMS is used to record new financial alerts as they arrive.
 >
@@ -50,7 +52,7 @@ Video evidence of this screen is required (section 7).
 | Independent security review (MASA) | Optional. Consider an ADA MASA Level 1/2 assessment before launch to earn the "Independent security review" badge | Cost item |
 
 ## 6. Financial features declaration (draft)
-In Play Console → App content → Financial features, select only **"Budgeting / personal finance management"**. Do **not** select lending, loans, payments, banking, crypto or insurance features: MoneyLens does not lend, broker, move money or offer credit. The app contains no loan advertising, and this is a deliberate product rule that also helps keep the app clear of personal-loan policy requirements.
+In Play Console → App content → Financial features, select only **"Budgeting / personal finance management"**. Do **not** select lending, loans, payments, banking, crypto or insurance features: RupeeThread does not lend, broker, move money or offer credit. The app contains no loan advertising, and this is a deliberate product rule that also helps keep the app clear of personal-loan policy requirements.
 
 ## 7. Demonstration video script (≤ 2 minutes, screen recording on a test phone)
 1. 0:00 Fresh install from the internal testing track. Show the app icon and launch.
@@ -58,8 +60,8 @@ In Play Console → App content → Financial features, select only **"Budgeting
 3. 0:20 Disclosure screen. Scroll the full text slowly. Tap "Read the privacy policy", show it and close it.
 4. 0:45 Tap "Agree and allow SMS access". Show the Android permission prompt and tap Allow.
 5. 0:55 Show the first import progress and the resulting transaction list.
-6. 1:10 Send a test bank alert to the phone from a second device, using a sample message. Show it appear in MoneyLens and the notification "New transaction recorded".
-7. 1:25 Send a test OTP SMS. Show that nothing new appears in MoneyLens.
+6. 1:10 Send a test bank alert to the phone from a second device, using a sample message. Show it appear in RupeeThread and the notification "New transaction recorded".
+7. 1:25 Send a test OTP SMS. Show that nothing new appears in RupeeThread.
 8. 1:35 Open the transaction and show the parsed fields. Show "Keep SMS text" in Settings and the "Erase stored SMS text" option.
 9. 1:50 Show Settings → Delete all data, cancelled at the confirmation step.
 
@@ -87,7 +89,7 @@ Note: SMS from ordinary phone numbers are treated as untrusted (possible spoofin
 | 1 | Google Play developer account in the publishing entity's name (organisation account recommended for a finance app; D-U-N-S number needed) | Founder |
 | 2 | Commercial build variant with its own application ID, Play Billing and a published privacy policy URL (the private edition has no internet and is not for Play) | Engineering, see the architecture document |
 | 3 | Public privacy-policy web page (the in-app summary is not enough) and a support e-mail | Founder |
-| 4 | Final app name after trademark clearance ("MoneyLens" is a working name) | Founder + IP counsel |
+| 4 | Final app name after trademark clearance ("RupeeThread" is a working name) | Founder + IP counsel |
 | 5 | Confirm the demo-data path and the Review-centre behaviour for phone-number senders are clear to reviewers | Engineering |
 | 6 | Demonstration video recorded on the release candidate | Founder |
 | 7 | Closed-testing requirement for new personal developer accounts (12 testers for 14 continuous days when last checked; confirm in Play Console) | Founder |

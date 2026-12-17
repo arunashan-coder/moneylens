@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.sp
@@ -283,7 +284,7 @@ private fun QuickTour(onDone: () -> Unit) {
                 Triple(MLIcons.receiptLongFill, "Transactions", "Every recorded payment, searchable. Tap one to fix its category."),
                 Triple(MLIcons.accountBalanceWalletFill, "Accounts", "Accounts and cards found in your alerts, with last reported balances."),
                 Triple(MLIcons.insightsFill, "Insights", "Trends, what changed, and where the money went."),
-                Triple(MLIcons.autoAwesomeFill, "Ask", "Questions in plain English, answered on the phone."),
+                Triple(MLIcons.autoAwesomeFill, "Ask RupeeThread", "Questions about your money in plain English, calculated privately on the phone."),
             ).forEach { (icon, title, body) ->
                 Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     com.moneylens.app.ui.components.IconTile(icon, fin.brand, size = 42.dp, iconSize = 22.dp)
@@ -353,29 +354,39 @@ private fun MLNavRail(current: String?, onSelect: (String) -> Unit) {
 /** Branded cold-start intro: the lens draws, bars rise, the spark lands, then the wordmark and line appear. */
 @Composable
 private fun BrandIntro(onFinished: () -> Unit) {
+    // Cold start only (warm starts skip it). Runs over the lock screen, so no financial data is ever shown behind it.
+    // About 1.1 s in total, a tap skips it, and reduced-motion settings get a brief static frame instead.
     val reduced = com.moneylens.app.ui.components.reducedMotion()
     val draw = remember { Animatable(if (reduced) 1f else 0f) }
-    val text = remember { Animatable(if (reduced) 1f else 0f) }
+    val word = remember { Animatable(if (reduced) 1f else 0f) }
+    val tag = remember { Animatable(if (reduced) 1f else 0f) }
     val out = remember { Animatable(1f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var finished by remember { mutableStateOf(false) }
+    fun finish() { if (!finished) { finished = true; onFinished() } }
     LaunchedEffect(Unit) {
         if (!reduced) {
-            draw.animateTo(1f, tween(700, easing = FastOutSlowInEasing))
-            text.animateTo(1f, tween(300))
-            kotlinx.coroutines.delay(180)
-        }
-        out.animateTo(0f, tween(if (reduced) 1 else 260))
-        onFinished()
+            draw.animateTo(1f, tween(620, easing = FastOutSlowInEasing))   // thread forms, stem joins
+            launch { word.animateTo(1f, tween(220)) }
+            kotlinx.coroutines.delay(110)
+            tag.animateTo(1f, tween(220))                                     // "Every rupee has a story."
+        } else kotlinx.coroutines.delay(250)
+        out.animateTo(0f, tween(if (reduced) 1 else 200))
+        finish()
     }
-    Box(Modifier.fillMaxSize().graphicsLayer { alpha = out.value }
-        .background(Brush.radialGradient(listOf(Color(0xFF12304A), Palette.Midnight), radius = 1400f)),
+    Box(Modifier.fillMaxSize().graphicsLayer { alpha = out.value }.background(Palette.Midnight)
+        .clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) {
+            scope.launch { out.animateTo(0f, tween(120)); finish() }
+        }.semantics { contentDescription = "RupeeThread. Every rupee has a story." },
         contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            BrandMark(Modifier.size(124.dp).graphicsLayer { scaleX = 0.92f + 0.08f * draw.value; scaleY = 0.92f + 0.08f * draw.value }, progress = draw.value)
-            Spacer(Modifier.height(22.dp))
-            Column(Modifier.graphicsLayer { alpha = text.value; translationY = (1f - text.value) * 16f }, horizontalAlignment = Alignment.CenterHorizontally) {
-                MoneyLensTheme(themeMode = ThemeMode.DARK) { Wordmark(style = MaterialTheme.typography.displaySmall) }
-                Spacer(Modifier.height(6.dp))
-                Text("Your money, clearly", style = MaterialTheme.typography.bodyLarge, color = Palette.Slate)
+        MoneyLensTheme(themeMode = ThemeMode.DARK) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                BrandMark(Modifier.size(120.dp), progress = draw.value, tile = true)
+                Spacer(Modifier.height(24.dp))
+                Wordmark(Modifier.graphicsLayer { alpha = word.value; translationY = (1f - word.value) * 12f }, style = MaterialTheme.typography.displaySmall)
+                Spacer(Modifier.height(8.dp))
+                Text(com.moneylens.app.ui.components.BrandCopy.TAGLINE, Modifier.graphicsLayer { alpha = tag.value },
+                    style = MaterialTheme.typography.bodyLarge, color = Palette.Slate)
             }
         }
     }
