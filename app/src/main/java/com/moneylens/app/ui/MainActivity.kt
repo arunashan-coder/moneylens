@@ -43,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -190,7 +191,7 @@ fun AppShell(expanded: Boolean) {
         Row(Modifier.fillMaxSize()) {
             NavigationRail(Modifier.padding(top = 24.dp)) {
                 tabs.forEach { t ->
-                    NavigationRailItem(selected = current == t.route, onClick = { go(t.route) }, icon = { Icon(t.icon, t.label) }, label = { Text(t.label) })
+                    NavigationRailItem(modifier = Modifier.testTag("nav_" + t.route), selected = current == t.route, onClick = { go(t.route) }, icon = { Icon(t.icon, t.label) }, label = { Text(t.label) })
                 }
             }
             Box(Modifier.weight(1f)) { AppNavHost(nav, twoPane = true) }
@@ -199,7 +200,7 @@ fun AppShell(expanded: Boolean) {
         Scaffold(bottomBar = {
             NavigationBar {
                 tabs.forEach { t ->
-                    NavigationBarItem(selected = current == t.route, onClick = { go(t.route) }, icon = { Icon(t.icon, t.label) }, label = { Text(t.label, maxLines = 1) })
+                    NavigationBarItem(modifier = Modifier.testTag("nav_" + t.route), selected = current == t.route, onClick = { go(t.route) }, icon = { Icon(t.icon, t.label) }, label = { Text(t.label, maxLines = 1) })
                 }
             }
         }) { pad -> Box(Modifier.padding(pad)) { AppNavHost(nav, twoPane = false) } }

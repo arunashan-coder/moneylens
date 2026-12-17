@@ -137,6 +137,8 @@ jobs:
     # Security and integration tests on emulators: oldest practical, Android 14, and Android 16 (target).
     runs-on: ubuntu-latest
     timeout-minutes: 50
+    permissions:
+      contents: write
     strategy:
       fail-fast: false
       matrix:
@@ -172,6 +174,20 @@ jobs:
                   st = 'SKIPPED' if tc.find('skipped') is not None else ('FAILED' if tc.find('failure') is not None or tc.find('error') is not None else 'PASSED')
                   print(f"{st:8} {tc.get('classname').split('.')[-1]}.{tc.get('name')}")
           PY
+      - name: Publish UI previews (API 36, demo data only)
+        if: always() && matrix.api == 36
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          files=$(find app/build/outputs/connected_android_test_additional_output -name '*.png' 2>/dev/null)
+          if [ -z "$files" ]; then echo "no previews"; exit 0; fi
+          d=/tmp/previews; rm -rf $d; mkdir -p $d; cp $files $d/
+          ls $d
+          cd $d && git init -q && git checkout -q -b previews
+          git config user.name "MoneyLens CI"; git config user.email "ci@users.noreply.github.com"
+          git add -A && git commit -qm "UI previews, run ${{ github.run_number }} (${{ github.sha }})"
+          git push -q --force "https://x-access-token:${TOKEN}@github.com/${{ github.repository }}" HEAD:refs/heads/ui-previews-${{ github.run_number }}
+          echo "Published branch ui-previews-${{ github.run_number }}"
       - name: Upload device test reports
         if: always()
         uses: actions/upload-artifact@v4

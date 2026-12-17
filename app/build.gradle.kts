@@ -28,6 +28,8 @@ android {
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = "0.11." + (System.getenv("VERSION_CODE") ?: "0")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Lets UI preview tests save screenshots that Gradle copies off the emulator.
+        testInstrumentationRunnerArguments["useTestStorageService"] = "true"
     }
 
     val storePath = signingValue("storeFile", "MONEYLENS_KEYSTORE_PATH")
@@ -116,6 +118,8 @@ dependencies {
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
     debugImplementation(libs.compose.ui.test.manifest)
+    androidTestImplementation("androidx.test.services:storage:1.5.0")
+    androidTestUtil("androidx.test.services:test-services:1.5.0")
 }
 
 tasks.withType<Test>().configureEach {
