@@ -31,6 +31,9 @@ object LedgerValidation {
         val outcomeCounts: Map<LedgerSimulator.Result, Int>,
         val reviewByReason: Map<String, Int>,
         val summary: Ledger.Summary,
+        val reviewGroups: Int = 0,
+        val top10Coverage: Int = 0,
+        val groupsWithSuggestion: Int = 0,
     )
 
     /** How each truth kind should be classified. */
@@ -66,16 +69,21 @@ object LedgerValidation {
         val missed = ArrayList<String>(); val double = ArrayList<String>(); val wrong = ArrayList<String>()
         for (e in h.events) {
             val rs = byEvent[e.id].orEmpty()
+            // An own-account transfer legitimately has two records (money out of one account, into the other);
+            // it is double counted only if either side appears twice.
+            val over = if (e.truth == Truth.OWN_TRANSFER) rs.groupBy { it.parsed.direction }.values.any { it.size > 1 } else rs.size > 1
             when {
                 rs.isEmpty() -> missed += "${e.id} (${e.note}, ${Money.format(e.amountMinor)})"
-                rs.size > 1 -> double += "${e.id} (${e.note}, ${Money.format(e.amountMinor)}) counted ${rs.size}×"
+                over -> double += "${e.id} (${e.note}, ${Money.format(e.amountMinor)}) counted ${rs.size}×"
             }
             rs.firstOrNull()?.let { r -> if (r.state.eventType !in expectedTypes(e.truth)) wrong += "${e.id} (${e.note}): ${r.state.eventType.label}" }
         }
         val dups = sim.duplicateFlags()
         return Result(policyName, lines, h.events.size, h.events.size - missed.size - double.size, missed, double, wrong,
             sim.reviewItems().size, sim.uncategorised().size, dups.size, dups.sumOf { it.parsed.amountMinor }, h.messages.size,
-            sim.outcomes.groupingBy { it.second }.eachCount(), sim.reviewItems().groupingBy { it.state.reviewReason ?: "" }.eachCount(), s)
+            sim.outcomes.groupingBy { it.second }.eachCount(), sim.reviewItems().groupingBy { it.state.reviewReason ?: "" }.eachCount(), s,
+            sim.reviewGroups().size, sim.reviewGroups().let { g -> com.moneylens.core.BulkReview.coverage(g, 10).let { (a, b) -> if (b == 0) 100 else a * 100 / b } },
+            sim.reviewGroups().count { it.suggestion != null })
     }
 
     fun markdown(h: SyntheticHistory.History, before: Result, after: Result): String = buildString {
@@ -102,6 +110,9 @@ object LedgerValidation {
         appendLine("| Counted with the wrong type | ${before.wrongType.size} | ${after.wrongType.size} |")
         appendLine("| Items asking for review | ${before.reviewItems} | ${after.reviewItems} |")
         appendLine("| Uncategorised spending items | ${before.uncategorised} | ${after.uncategorised} |")
+        appendLine("| Review decisions after grouping (bulk review) | ${before.reviewGroups} | ${after.reviewGroups} |")
+        appendLine("| Share of review items cleared by the 10 largest groups | ${before.top10Coverage}% | ${after.top10Coverage}% |")
+        appendLine("| Groups with a suggested answer | ${before.groupsWithSuggestion} | ${after.groupsWithSuggestion} |")
         appendLine("| Possible-duplicate flags | ${before.duplicateFlags} (${Money.format(before.duplicateFlagAmount)}) | ${after.duplicateFlags} (${Money.format(after.duplicateFlagAmount)}) |")
         appendLine()
         appendLine("Review items by reason (${after.policyName}): " + after.reviewByReason.entries.sortedByDescending { it.value }.joinToString { "${it.key} ${it.value}" })

@@ -95,6 +95,74 @@ class FinanceRepository(
             changed
         }
 
+    // ------------------------------------------------------------------ bulk review (V26)
+
+    /**
+     * Applies one decision to a group of transactions in a single step. Every previous value is
+     * recorded in the history log under a batch id so [undoBatch] restores them exactly.
+     * With [remember], future alerts from the same merchants are categorised the same way.
+     */
+    suspend fun bulkApply(ids: List<Long>, categoryId: String?, eventType: EventType?, remember: Boolean): Long = db.withTransaction {
+        val batch = now()
+        val keys = LinkedHashMap<String, String?>()
+        for (id in ids) {
+            val x = t.get(id) ?: continue
+            audit(id, "BULK_PREV", "batch=$batch|cat=${x.categoryId}|ev=${x.eventType}|rr=${x.reviewReason ?: "-"}|ue=${if (x.userEdited) 1 else 0}|conf=${x.confidence}")
+            val ev = eventType ?: x.event()
+            val cat = categoryId ?: if (eventType != null && eventType != x.event()) Categories.defaultFor(eventType, Direction.valueOf(x.direction)) else x.categoryId
+            t.update(x.copy(categoryId = cat, eventType = ev.name,
+                reviewReason = if (x.reviewReason in setOf(ReviewReason.UNCATEGORISED, ReviewReason.LOW_CONFIDENCE)) null else x.reviewReason,
+                confidence = 100, userEdited = true, updatedAt = now()))
+            x.merchantKey?.let { keys[it] = x.merchantName }
+        }
+        if (remember) for ((key, name) in keys) {
+            val prev = db.knowledge().overrides().firstOrNull { it.merchantKey == key }
+            audit(null, "BULK_OVERRIDE", "batch=$batch|key=$key|prev=" + (prev?.let { "${it.categoryId ?: ""},${it.eventType ?: ""},${it.displayName ?: ""}" } ?: "none"))
+            db.knowledge().upsertOverride(MerchantOverrideEntity(key, prev?.displayName ?: name, categoryId ?: prev?.categoryId, eventType?.name ?: prev?.eventType, now()))
+        }
+        audit(null, "BULK_APPLIED", "batch=$batch|n=${ids.size}|to=${categoryId?.let { Categories.name(it) } ?: eventType?.label ?: "confirmed"}|remember=$remember")
+        DataEvents.bump()
+        batch
+    }
+
+    /** Marks a group as checked without changing it. Undoable like [bulkApply]. */
+    suspend fun bulkConfirm(ids: List<Long>): Long = bulkApply(ids, null, null, false)
+
+    /** Restores every transaction and remembered rule changed by a bulk action. */
+    suspend fun undoBatch(batch: Long): Int = db.withTransaction {
+        var n = 0
+        for (a in db.logs().allAudit().filter { it.detail.startsWith("batch=$batch|") }) {
+            val f = a.detail.split('|').mapNotNull { p -> p.split('=', limit = 2).takeIf { it.size == 2 }?.let { it[0] to it[1] } }.toMap()
+            when (a.action) {
+                "BULK_PREV" -> {
+                    val id = a.transactionId ?: continue
+                    val x = t.get(id) ?: continue
+                    t.update(x.copy(categoryId = f["cat"] ?: x.categoryId, eventType = f["ev"] ?: x.eventType,
+                        reviewReason = f["rr"]?.takeIf { it != "-" }, userEdited = f["ue"] == "1",
+                        confidence = f["conf"]?.toIntOrNull() ?: x.confidence, updatedAt = now()))
+                    n++
+                }
+                "BULK_OVERRIDE" -> {
+                    val key = f["key"] ?: continue
+                    val prev = f["prev"]
+                    if (prev == null || prev == "none") db.knowledge().deleteOverride(key)
+                    else { val (c, e, nm) = (prev.split(',', limit = 3) + listOf("", "", "")).take(3)
+                        db.knowledge().upsertOverride(MerchantOverrideEntity(key, nm.ifEmpty { null }, c.ifEmpty { null }, e.ifEmpty { null }, now())) }
+                }
+            }
+        }
+        audit(null, "BULK_UNDONE", "batch=$batch|restored=$n")
+        DataEvents.bump()
+        n
+    }
+
+    /** What the user has already decided, for bulk-review suggestions. */
+    suspend fun reviewKnowledge(): com.moneylens.core.BulkReview.Knowledge {
+        val ov = db.knowledge().overrides().associate { o -> o.merchantKey to (o.categoryId to o.eventType?.let { runCatching { EventType.valueOf(it) }.getOrNull() }) }
+        val confirmed = t.all().filter { it.userEdited && it.merchantKey != null && it.reviewReason == null }.groupBy { it.merchantKey!! }.mapValues { (_, v) -> v.map { it.categoryId } }
+        return com.moneylens.core.BulkReview.Knowledge(ov, confirmed)
+    }
+
     suspend fun renameMerchant(id: Long, name: String, applyToMerchant: Boolean) = db.withTransaction {
         val txn = t.get(id) ?: return@withTransaction
         t.update(txn.copy(merchantName = name, userEdited = true, updatedAt = now()))

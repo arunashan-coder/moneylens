@@ -35,6 +35,7 @@ class LedgerSimulator(
         val confidence: Int,
         val merchantKey: String?,
         val truthId: String?,
+        val individual: Boolean = false,
     ) {
         fun view() = Reconciler.TxnView(id, parsed.institution, parsed.accountMask, parsed.accountType, parsed.amountMinor, parsed.currency,
             parsed.direction, state.eventType, merchantKey, parsed.reference, parsed.txnTime, parsed.senderId, state.isLinkedDuplicate)
@@ -83,7 +84,7 @@ class LedgerSimulator(
         val merchantKey = parsed.merchantRaw?.let { Merchants.key(it) }
         val id = nextId++
         var state = ReconcileEffects.State(c.eventType, c.categoryId, null, null, null, false)
-        val rec = Record(id, sms, parsed, state, false, c.confidence, merchantKey, truthId)
+        val rec = Record(id, sms, parsed, state, false, c.confidence, merchantKey, truthId, c.counterpartyType == com.moneylens.core.CounterpartyType.INDIVIDUAL)
 
         val candidates = records.filter { it.parsed.amountMinor == parsed.amountMinor && abs(it.parsed.txnTime - parsed.txnTime) <= 3 * day }.toMutableList()
         if (c.eventType == EventType.REFUND && merchantKey != null) {
@@ -117,5 +118,9 @@ class LedgerSimulator(
     // ---- review statistics (what the user is asked to look at)
     fun reviewItems() = records.filter { it.state.reviewReason != null }
     fun uncategorised() = records.filter { !it.excluded && !it.state.isLinkedDuplicate && it.state.categoryId == Categories.UNCATEGORISED && it.state.eventType == EventType.EXPENSE }
+    fun reviewGroups(): List<com.moneylens.core.BulkReview.Group> = com.moneylens.core.BulkReview.group(reviewItems().map { r ->
+        com.moneylens.core.BulkReview.Item(r.id, r.parsed.merchantRaw ?: r.parsed.institution ?: "Unknown", r.merchantKey, r.parsed.upiId, r.parsed.senderId,
+            r.state.eventType, r.state.categoryId, r.parsed.direction, r.parsed.amountMinor, r.state.reviewReason ?: "", r.individual)
+    })
     fun duplicateFlags() = records.filter { it.state.reviewReason == ReconcileEffects.Review.PROBABLE_DUPLICATE }
 }

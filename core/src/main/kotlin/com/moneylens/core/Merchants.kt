@@ -105,7 +105,7 @@ object Merchants {
     fun recognise(raw: String?): Known? =
         raw?.let { text -> known.firstOrNull { k -> k.patterns.any { it.containsMatchIn(text) } } }
 
-    private val businessWords = Regex("""(?i)\b(pvt|ltd|limited|llp|store|stores|mart|enterprises|traders|services|solutions|technologies|tech|foods|restaurant|hotel|cafe|medical|pharma|hospital|motors|auto|automobiles|petroleum|fuels|station|agency|agencies|industries|bank|finance|insurance|retail|kirana|general|bazaar|bazar|super|centre|center|clinic|labs|school|academy|college|society|trust|foundation|corporation|corp|co\b|company)\b""")
+    private val businessWords = Regex("""(?i)\b(pvt|ltd|limited|llp|store|stores|mart|enterprises|traders|services|solutions|technologies|tech|foods|restaurant|hotel|cafe|medical|pharma|hospital|motors|auto|automobiles|petroleum|fuels|station|agency|agencies|industries|bank|finance|insurance|retail|kirana|general|bazaar|bazar|super|centre|center|clinic|labs|school|academy|college|society|trust|foundation|corporation|corp|co\b|company|dairy|hardware|electricals?|electronics|mobiles?|provisions?|bakery|bakers|sweets|garments|textiles?|jewell?ers|opticals?|chemists?|pharmacy|kitchen|caterers|tailors?|saloon|salon|parlou?r|laundry|dry ?clean\w*|motors?|tyres?|traders?|emporium|depot|wholesale|distributors?|suppliers?|works)\b""")
     private val processorWords = Regex("""(?i)\b(razorpay|payu|billdesk|cashfree|ccavenue|paytm payments|phonepe|bharatpe|pinelabs|pine labs|instamojo|juspay|easebuzz)\b""")
 
     /** Whether the counterparty looks like a person, a business, a payment processor or a lender. */

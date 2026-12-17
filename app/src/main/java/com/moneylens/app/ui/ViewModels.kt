@@ -266,6 +266,26 @@ class ReviewViewModel @Inject constructor(val repo: FinanceRepository) : ViewMod
     fun ok(id: Long) = viewModelScope.launch { repo.markReviewed(id) }
     fun delete(id: Long) = viewModelScope.launch { repo.deleteTransaction(id) }
     fun categorise(id: Long, cat: String, remember: Boolean) = viewModelScope.launch { repo.recategorise(id, cat, null, remember, remember) }
+
+    // ---- grouped (bulk) review
+    val groups: StateFlow<List<com.moneylens.core.BulkReview.Group>> = items.mapLatest { list ->
+        val k = repo.reviewKnowledge()
+        com.moneylens.core.BulkReview.group(list.map { r -> val t = r.txn
+            com.moneylens.core.BulkReview.Item(t.id, t.displayName(), t.merchantKey, t.upiId, t.senderId, t.event(), t.categoryId,
+                Direction.valueOf(t.direction), t.amountMinor, t.reviewReason ?: "", t.counterpartyType == "INDIVIDUAL")
+        }, k)
+    }.stateIn(this, emptyList())
+    /** Last bulk action, for the Undo bar. */
+    val lastBatch = MutableStateFlow<Pair<Long, String>?>(null)
+    fun applyGroup(g: com.moneylens.core.BulkReview.Group, categoryId: String?, eventType: EventType?, remember: Boolean) = viewModelScope.launch {
+        val b = repo.bulkApply(g.items.map { it.id }, categoryId, eventType, remember)
+        lastBatch.value = b to "Updated ${g.count} transaction${if (g.count == 1) "" else "s"}" + if (remember) " · future ones too" else ""
+    }
+    fun confirmGroup(g: com.moneylens.core.BulkReview.Group) = viewModelScope.launch {
+        val b = repo.bulkConfirm(g.items.map { it.id })
+        lastBatch.value = b to "Confirmed ${g.count} transaction${if (g.count == 1) "" else "s"}"
+    }
+    fun undo() = viewModelScope.launch { lastBatch.value?.let { repo.undoBatch(it.first) }; lastBatch.value = null }
 }
 
 // ------------------------------------------------------------------ Accounts

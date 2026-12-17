@@ -422,3 +422,30 @@ class FinancialHealthTest {
         assertEquals(6, r.score); assertEquals("Needs attention", r.label)
     }
 }
+
+class BulkReviewTest {
+    private fun item(id: Long, name: String, cat: String = Categories.UNCATEGORISED, reason: String = ReconcileEffects.Review.UNCATEGORISED, amt: Long = 100_00, person: Boolean = false) =
+        BulkReview.Item(id, name, Merchants.key(name), null, "VM-HDFCBK", EventType.EXPENSE, cat, Direction.DEBIT, amt, reason, person)
+
+    @Test fun sameMerchantBecomesOneDecisionWithImpact() {
+        val g = BulkReview.group(listOf(item(1, "OM SAI KIRANA", amt = 200_00), item(2, "OM SAI KIRANA", amt = 300_00), item(3, "GANESH TRADERS")))
+        val kirana = g.first { it.title == "OM SAI KIRANA" }
+        assertEquals(2, kirana.count); assertEquals(500_00L, kirana.impactMinor)
+        assertEquals("household.groceries", kirana.suggestion?.categoryId)
+        assertTrue(kirana.suggestion!!.reasons.first().contains("KIRANA", ignoreCase = true))
+    }
+
+    @Test fun duplicatesAndTransfersAreNeverBulked() {
+        val g = BulkReview.group(listOf(item(1, "X", reason = ReconcileEffects.Review.PROBABLE_DUPLICATE), item(2, "X", reason = ReconcileEffects.Review.PROBABLE_DUPLICATE),
+            item(3, "Y", reason = ReconcileEffects.Review.TRANSFER_SUGGESTED)))
+        assertTrue(g.all { it.count == 1 && it.suggestion == null })
+    }
+
+    @Test fun pastDecisionsWinAndTypeIsSeparateFromCategory() {
+        val k = BulkReview.Knowledge(overrides = mapOf(Merchants.key("GANESH TRADERS") to ("household.maintenance" to null)))
+        val g = BulkReview.group(listOf(item(1, "GANESH TRADERS"), item(2, "RAMESH KUMAR", person = true, reason = ReconcileEffects.Review.LOW_CONFIDENCE)), k)
+        assertEquals(95, g.first { it.title == "GANESH TRADERS" }.suggestion?.confidence)
+        assertEquals(BulkReview.Kind.TYPE, g.first { it.title == "RAMESH KUMAR" }.kind)
+        assertEquals(EventType.PEOPLE_TRANSFER, g.first { it.title == "RAMESH KUMAR" }.suggestion?.eventType)
+    }
+}

@@ -31,6 +31,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
+import androidx.compose.material3.ScrollableTabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -94,13 +95,18 @@ fun ReviewScreen(back: () -> Unit, open: (String) -> Unit, vm: ReviewViewModel =
     val others = items.filter { it.txn.reviewReason !in setOf(ReviewReason.PROBABLE_DUPLICATE, ReviewReason.TRANSFER_SUGGESTED) }
     Column(Modifier.fillMaxSize().statusBarsPadding()) {
         BackTitle("Review centre", back)
-        TabRow(selectedTabIndex = tab) {
-            listOf("Duplicates (${dups.size})", "Transfers (${transfers.size})", "Confirm (${others.size})", "Not understood (${unparsed.size})")
-                .forEachIndexed { i, s -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(s, maxLines = 2) }) }
+        val groups by vm.groups.collectAsStateWithLifecycle()
+        val last by vm.lastBatch.collectAsStateWithLifecycle()
+        val decisions = groups.count { it.kind == com.moneylens.core.BulkReview.Kind.CATEGORY || it.kind == com.moneylens.core.BulkReview.Kind.TYPE }
+        ScrollableTabRow(selectedTabIndex = tab, edgePadding = 12.dp) {
+            listOf("Grouped ($decisions)", "Duplicates (${dups.size})", "Transfers (${transfers.size})", "One by one (${others.size})", "Not understood (${unparsed.size})")
+                .forEachIndexed { i, s -> Tab(selected = tab == i, onClick = { tab = i }, text = { Text(s, maxLines = 1) }) }
         }
-        LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        androidx.compose.foundation.layout.Box(Modifier.weight(1f)) {
+        LazyColumn(contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 96.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             when (tab) {
-                0 -> {
+                0 -> groupedReview(groups, vm) { tab = it }
+                1 -> {
                     if (dups.isEmpty()) item { Text("No possible duplicates.", color = fin.muted) }
                     items(dups, key = { it.txn.id }) { r ->
                         AppCard(Modifier.fillMaxWidth()) {
@@ -120,7 +126,7 @@ fun ReviewScreen(back: () -> Unit, open: (String) -> Unit, vm: ReviewViewModel =
                         }
                     }
                 }
-                1 -> {
+                2 -> {
                     if (transfers.isEmpty()) item { Text("No suggested transfers.", color = fin.muted) }
                     items(transfers, key = { it.txn.id }) { r ->
                         AppCard(Modifier.fillMaxWidth()) {
@@ -136,7 +142,7 @@ fun ReviewScreen(back: () -> Unit, open: (String) -> Unit, vm: ReviewViewModel =
                         }
                     }
                 }
-                2 -> {
+                3 -> {
                     if (others.isEmpty()) item { Text("Nothing to confirm.", color = fin.muted) }
                     items(others, key = { it.txn.id }) { r ->
                         AppCard(Modifier.fillMaxWidth()) {
@@ -173,6 +179,11 @@ fun ReviewScreen(back: () -> Unit, open: (String) -> Unit, vm: ReviewViewModel =
                     }
                 }
             }
+        }
+        val lb = last
+        if (lb != null) androidx.compose.foundation.layout.Box(Modifier.align(Alignment.BottomCenter)) {
+            UndoBar(lb.second, { vm.undo() }, { vm.lastBatch.value = null })
+        }
         }
     }
     val cid = categorising
