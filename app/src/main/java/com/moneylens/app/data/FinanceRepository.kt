@@ -353,6 +353,89 @@ class FinanceRepository(
         return id
     }
 
+    // ---------- Statement reconciliation (V26): everything happens on the phone ----------
+    data class StatementPreview(
+        val label: String,
+        val accountId: Long?,
+        val creditCard: Boolean,
+        val parsed: com.moneylens.core.statement.ParsedStatement,
+        val balance: com.moneylens.core.statement.StatementParser.BalanceCheck,
+        val repeatedRows: Int,
+        val result: com.moneylens.core.statement.StatementMatcher.Result,
+    )
+
+    /** Reads and matches a statement without changing anything. */
+    suspend fun previewStatement(bytes: ByteArray, fileName: String, accountId: Long?): StatementPreview {
+        val rows = com.moneylens.core.statement.StatementReader.read(bytes, fileName)
+        val mapping = com.moneylens.core.statement.StatementParser.detect(rows)
+            ?: throw com.moneylens.core.statement.StatementReader.Unsupported("Couldn't find the Date and Amount columns. Check that the file is a transaction statement.")
+        val parsed = com.moneylens.core.statement.StatementParser.parse(rows, mapping)
+        if (parsed.lines.isEmpty()) throw com.moneylens.core.statement.StatementReader.Unsupported("No transaction rows were found.")
+        val account = accountId?.let { id -> db.accounts().all().firstOrNull { it.id == id } }
+        val card = account?.type == "CREDIT_CARD" || account?.type == "CARD_UNKNOWN"
+        val zone = java.time.ZoneId.systemDefault()
+        val from = parsed.from!!.minusDays(4).atStartOfDay(zone).toInstant().toEpochMilli()
+        val to = parsed.to!!.plusDays(5).atStartOfDay(zone).toInstant().toEpochMilli()
+        val txns = db.statements().txnsBetween(accountId, from, to).map {
+            com.moneylens.core.statement.StatementMatcher.Txn(it.id.toString(),
+                java.time.Instant.ofEpochMilli(it.txnTime).atZone(zone).toLocalDate(), it.amountMinor,
+                // On a card statement a purchase is a debit to the card; the app records it as DEBIT too.
+                it.direction == "DEBIT", it.reference, it.merchantName ?: it.merchantRaw ?: "",
+                !it.excluded && !it.isLinkedDuplicate && it.status != "FAILED")
+        }
+        return StatementPreview(fileName, accountId, card, parsed,
+            com.moneylens.core.statement.StatementParser.checkBalances(parsed, card),
+            com.moneylens.core.statement.StatementParser.repeatedRows(parsed).size,
+            com.moneylens.core.statement.StatementMatcher.match(parsed.lines, txns))
+    }
+
+    /**
+     * Applies a previewed statement: marks matched transactions statement-verified and adds the chosen missing lines,
+     * flagged for review. Returns the import id; [undoStatement] reverses all of it.
+     */
+    suspend fun commitStatement(p: StatementPreview, includeUncertain: Boolean, addLines: Set<Int>): Long = db.withTransaction {
+        val n = now()
+        val zone = java.time.ZoneId.systemDefault()
+        val account = p.accountId?.let { id -> db.accounts().all().firstOrNull { it.id == id } }
+        val verify = (p.result.confident + if (includeUncertain) p.result.uncertain else emptyList())
+        val toAdd = p.result.missingFromSms.filter { it.index in addLines }
+        val importId = db.statements().insert(StatementImportEntity(accountId = p.accountId, label = p.label, importedAt = n,
+            fromDay = p.parsed.from!!.toEpochDay(), toDay = p.parsed.to!!.toEpochDay(), lines = p.parsed.lines.size,
+            matched = verify.size, added = toAdd.size, debitsMinor = p.parsed.debitsMinor, creditsMinor = p.parsed.creditsMinor,
+            balanceOk = if (p.balance.checked == 0) null else p.balance.ok))
+        db.statements().markVerified(verify.map { it.txn.id.toLong() }, n, importId)
+        for (l in toAdd) {
+            val type = com.moneylens.core.statement.StatementGuess.type(l)
+            val id = t.insert(TransactionEntity(
+                accountId = p.accountId, institution = account?.institution, accountMask = account?.mask, accountType = account?.type ?: "UNKNOWN",
+                amountMinor = l.amountMinor, currency = "INR", direction = if (l.debit) "DEBIT" else "CREDIT", method = "STATEMENT",
+                eventType = type.name, categoryId = com.moneylens.core.Categories.UNCATEGORISED, merchantRaw = l.description,
+                merchantKey = Merchants.key(l.description), merchantName = l.description.take(60), counterpartyType = "UNKNOWN", upiId = null,
+                reference = l.reference, txnTime = l.date.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), receivedAt = n,
+                balanceMinor = l.balanceMinor, status = "CONFIRMED", confidence = 70,
+                explanation = "Added from statement \"${p.label}\" (no matching SMS was found). Type guessed from the narration: ${type.label}.",
+                reviewReason = "STATEMENT_ADDED", linkedId = null, linkType = null, isLinkedDuplicate = false, excluded = false, notes = null,
+                tags = "", context = null, userEdited = false, source = "STATEMENT", isDemo = false, senderId = null, parserVersion = 0,
+                createdAt = n, updatedAt = n, statementVerifiedAt = n, statementImportId = importId,
+            ))
+            audit(id, "CREATED", "From statement import $importId")
+        }
+        audit(null, "STATEMENT_IMPORT", "import=$importId lines=${p.parsed.lines.size} verified=${verify.size} added=${toAdd.size}")
+        DataEvents.bump()
+        importId
+    }
+
+    suspend fun undoStatement(importId: Long) = db.withTransaction {
+        val imp = db.statements().get(importId) ?: return@withTransaction
+        db.statements().clearVerified(importId)
+        val removed = db.statements().deleteCreated(importId)
+        db.statements().update(imp.copy(undoneAt = now()))
+        audit(null, "STATEMENT_UNDONE", "import=$importId removed=$removed")
+        DataEvents.bump()
+    }
+
+    fun statementImports() = db.statements().observe()
+
     suspend fun renameAccount(a: AccountEntity, name: String) = db.accounts().update(a.copy(displayName = name.ifBlank { null }))
     suspend fun setAccountType(a: AccountEntity, type: String) = db.accounts().update(a.copy(type = type, userConfirmedType = true))
 

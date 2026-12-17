@@ -405,6 +405,7 @@ private fun AppNavHost(nav: NavHostController, twoPane: Boolean, start: String) 
         composable("diagnostics") { DiagnosticsScreen(back, open) }
         composable("settings") { SettingsScreen(back, open) }
         composable("import") { ImportScreen(back) }
+        composable("statement") { com.moneylens.app.ui.screens.StatementScreen(back) }
         composable("security") { com.moneylens.app.ui.screens.SecurityCentreScreen(back) }
         composable("datahealth") { com.moneylens.app.ui.screens.DataHealthScreen(back, open) }
     }

@@ -172,6 +172,7 @@ fun SettingsScreen(back: () -> Unit, open: (String) -> Unit, vm: SettingsViewMod
                     Text(exporting ?: "Export for analysis (unencrypted)…")
                 }
                 OutlinedButton(onClick = { open("import") }) { Text("Import SMS history") }
+                OutlinedButton(onClick = { open("statement") }) { Text("Check against a bank statement") }
                 OutlinedButton(onClick = { open("diagnostics") }) { Text("Sync health") }
                 OutlinedButton(onClick = { open("review") }) { Text("Review centre") }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

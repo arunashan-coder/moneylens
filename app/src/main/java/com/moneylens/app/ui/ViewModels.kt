@@ -550,3 +550,50 @@ class ImportViewModel @Inject constructor(val repo: FinanceRepository, @Applicat
         repo.addManual(amountMinor, direction, merchant, categoryId, ev, time, null)
     }
 }
+
+@HiltViewModel
+class StatementViewModel @Inject constructor(val repo: FinanceRepository, @ApplicationContext private val ctx: Context) : ViewModel() {
+    sealed interface UiState {
+        data object Idle : UiState
+        data object Reading : UiState
+        data class Failed(val message: String) : UiState
+        data class Ready(val preview: FinanceRepository.StatementPreview) : UiState
+        data class Applied(val importId: Long, val verified: Int, val added: Int) : UiState
+    }
+    val accounts = repo.observeAccounts().map { l -> l.filter { !it.isDemo } }.stateIn(this, emptyList())
+    val imports = repo.statementImports().stateIn(this, emptyList())
+    val state = MutableStateFlow<UiState>(UiState.Idle)
+    private var lastUri: android.net.Uri? = null
+    private var lastName = "statement"
+
+    fun load(uri: android.net.Uri, accountId: Long?) = viewModelScope.launch {
+        lastUri = uri
+        state.value = UiState.Reading
+        state.value = runCatching {
+            withContext(kotlinx.coroutines.Dispatchers.IO) {
+                lastName = ctx.contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
+                    if (c.moveToFirst()) c.getString(0) else null } ?: "statement"
+                val bytes = ctx.contentResolver.openInputStream(uri)?.use { s ->
+                    // Read at most the reader's limit + 1 byte, so an oversized file is rejected without loading all of it.
+                    val buf = java.io.ByteArrayOutputStream(); val chunk = ByteArray(64 * 1024); var total = 0
+                    while (true) { val n = s.read(chunk); if (n < 0) break; total += n
+                        if (total > com.moneylens.core.statement.StatementReader.MAX_BYTES) throw com.moneylens.core.statement.StatementReader.Unsupported("The file is larger than 20 MB.")
+                        buf.write(chunk, 0, n) }
+                    buf.toByteArray()
+                } ?: throw com.moneylens.core.statement.StatementReader.Unsupported("The file couldn't be opened.")
+                repo.previewStatement(bytes, lastName, accountId)
+            }
+        }.fold({ UiState.Ready(it) }, { UiState.Failed(it.message ?: "The statement couldn't be read.") })
+    }
+
+    fun changeAccount(accountId: Long?) { lastUri?.let { load(it, accountId) } }
+
+    fun apply(includeUncertain: Boolean, addLines: Set<Int>) = viewModelScope.launch {
+        val p = (state.value as? UiState.Ready)?.preview ?: return@launch
+        val id = repo.commitStatement(p, includeUncertain, addLines)
+        state.value = UiState.Applied(id, p.result.confident.size + if (includeUncertain) p.result.uncertain.size else 0, addLines.size)
+    }
+
+    fun undo(importId: Long) = viewModelScope.launch { repo.undoStatement(importId); if ((state.value as? UiState.Applied)?.importId == importId) state.value = UiState.Idle }
+    fun reset() { state.value = UiState.Idle }
+}

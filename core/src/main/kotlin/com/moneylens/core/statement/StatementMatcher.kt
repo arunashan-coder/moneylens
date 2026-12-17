@@ -81,3 +81,24 @@ object StatementMatcher {
         return Result(matched.sortedBy { it.line.index }, matched.filter { it.confidence >= CONFIDENT }, matched.filter { it.confidence < CONFIDENT }, missing, notIn)
     }
 }
+
+/** First guess of what a statement line is, used only for lines the user chooses to add. Always flagged for review. */
+object StatementGuess {
+    fun type(l: StatementLine): com.moneylens.core.EventType {
+        val d = l.description.uppercase()
+        fun has(vararg w: String) = w.any { d.contains(it) }
+        return if (l.debit) when {
+            has("ATM", "CASH WDL", "NWD", "CASH WITHDRAWAL") -> com.moneylens.core.EventType.CASH_WITHDRAWAL
+            has("CREDIT CARD", "CC PAYMENT", "CARD PAYMENT", "CCPAY", "BILLDESK CARD") -> com.moneylens.core.EventType.CARD_SETTLEMENT
+            has("MUTUAL FUND", "SIP", "CAMS", "KFIN", "ZERODHA", "GROWW") -> com.moneylens.core.EventType.INVESTMENT
+            has("EMI", "LOAN") -> com.moneylens.core.EventType.DEBT_REPAYMENT
+            has("LIC ", "INSURANCE", "PREMIUM") -> com.moneylens.core.EventType.INSURANCE
+            else -> com.moneylens.core.EventType.EXPENSE
+        } else when {
+            has("SALARY", "SAL CREDIT", "PAYROLL", "INTEREST", "INT.PD", "DIVIDEND") -> com.moneylens.core.EventType.INCOME
+            has("REFUND", "REVERSAL", "REV-") -> com.moneylens.core.EventType.REFUND
+            // Other credits are not assumed to be income: they may be transfers between your own accounts.
+            else -> com.moneylens.core.EventType.PEOPLE_RECEIPT
+        }
+    }
+}
