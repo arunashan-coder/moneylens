@@ -281,7 +281,7 @@ private fun QuickTour(onDone: () -> Unit) {
             Text("Five places, one clear picture.", style = MaterialTheme.typography.bodyMedium, color = fin.muted, modifier = Modifier.padding(bottom = 12.dp))
             listOf(
                 Triple(MLIcons.homeFill, "Home", "This period at a glance: real spending, health score and what needs a look."),
-                Triple(MLIcons.receiptLongFill, "Ledger", "Every recorded payment, searchable. Tap one to fix its category."),
+                Triple(MLIcons.receiptLongFill, "Transactions", "Every recorded payment, searchable. Tap one to fix its category."),
                 Triple(MLIcons.accountBalanceWalletFill, "Accounts", "Accounts and cards found in your alerts, with last reported balances."),
                 Triple(MLIcons.insightsFill, "Insights", "Trends, what changed, and where the money went."),
                 Triple(MLIcons.autoAwesomeFill, "Ask RupeeThread", "Questions about your money in plain English, calculated privately on the phone."),
@@ -312,7 +312,7 @@ private fun MLBottomBar(current: String?, onSelect: (String) -> Unit) {
                 val bg by animateColorAsState(if (selected) fin.brand.copy(alpha = 0.16f) else Color.Transparent, tween(250), label = "navbg")
                 val fg by animateColorAsState(if (selected) fin.brand else fin.muted, tween(250), label = "navfg")
                 Column(
-                    Modifier.weight(1f).testTag("nav_" + t.route).clip(RoundedCornerShape(20.dp)).background(bg)
+                    Modifier.weight(if (t.route == "transactions") 1.4f else 1f).testTag("nav_" + t.route).clip(RoundedCornerShape(20.dp)).background(bg)
                         .clickable(role = Role.Tab) { onSelect(t.route) }
                         .semantics { this.selected = selected }
                         .padding(vertical = 8.dp),
@@ -320,7 +320,7 @@ private fun MLBottomBar(current: String?, onSelect: (String) -> Unit) {
                 ) {
                     Icon(if (selected) t.selectedIcon else t.icon, null, tint = fg, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.height(4.dp))
-                    Text(if (t.route == "transactions") "Ledger" else t.label,
+                    Text(t.label,
                         style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
                 }
@@ -347,7 +347,7 @@ private fun MLNavRail(current: String?, onSelect: (String) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(if (selected) t.selectedIcon else t.icon, null, tint = fg, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.height(4.dp))
-                Text(if (t.route == "transactions") "Ledger" else t.label,
+                Text(t.label,
                         style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg,
                         textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
             }
