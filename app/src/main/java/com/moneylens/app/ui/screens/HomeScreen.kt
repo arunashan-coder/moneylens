@@ -1,6 +1,5 @@
 package com.moneylens.app.ui.screens
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +28,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,7 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,7 +67,7 @@ import com.moneylens.app.ui.components.StatTile
 import com.moneylens.app.ui.components.TxnRow
 import com.moneylens.app.ui.components.ago
 import com.moneylens.app.ui.components.categoryColor
-import com.moneylens.app.ui.components.heroWave
+import com.moneylens.app.ui.components.PrimaryButton
 import com.moneylens.app.ui.components.money
 import com.moneylens.app.ui.theme.LocalFin
 import com.moneylens.app.ui.theme.MLIcons
@@ -111,26 +109,25 @@ private fun HomeContent(open: (String) -> Unit, wide: Boolean, vm: HomeViewModel
     val narrow = androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp < 400 && !wide
     val top: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BrandLockup(Modifier.weight(1f), tagline = if (narrow) null else com.moneylens.app.ui.components.BrandCopy.TAGLINE)
-            val b = if (narrow) 40.dp else 44.dp
+            BrandLockup(Modifier.weight(1f), tagline = null)
+            val b = 48.dp
             CircleIconButton(MLIcons.search, "Search transactions", size = b) { open(Routes.txns(period = "LIFETIME")) }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
             CircleIconButton(MLIcons.shield, "Security Centre", dot = LocalFin.current.brand, size = b) { open("security") }
-            Spacer(Modifier.width(8.dp))
+            Spacer(Modifier.width(4.dp))
             CircleIconButton(MLIcons.accountCircle, "Settings", size = b) { open("settings") }
         }
         val name = firstName(st.settings.ownerNames)
         val greet: @Composable (Modifier) -> Unit = { m ->
             Column(m) {
                 Text(if (name != null) "${greeting()}, $name" else greeting(), style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Text("Here's your financial snapshot", style = MaterialTheme.typography.bodyMedium, color = LocalFin.current.muted, maxLines = 1)
             }
         }
         if (narrow) {
-            greet(Modifier.padding(top = 20.dp))
+            greet(Modifier.padding(top = 16.dp))
             PeriodPill(period, Modifier.padding(top = 12.dp)) { vm.period.value = it }
         } else {
-            Row(Modifier.fillMaxWidth().padding(top = 20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(top = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 greet(Modifier.weight(1f))
                 PeriodPill(period) { vm.period.value = it }
             }
@@ -139,11 +136,13 @@ private fun HomeContent(open: (String) -> Unit, wide: Boolean, vm: HomeViewModel
     val hero: @Composable () -> Unit = { Reveal { HeroCard(st, period.name, open, showIcons = !narrow) } }
     val actions: @Composable () -> Unit = {
         val fin = LocalFin.current
-        Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            QuickAction(MLIcons.addCircle, "Add expense", fin.brand, Modifier.weight(1f), onAdd)
-            QuickAction(MLIcons.download, "Import history", fin.lavender, Modifier.weight(1f)) { open("import") }
-            QuickAction(MLIcons.rule, "Review items", fin.warning, Modifier.weight(1f)) { open("review") }
-            QuickAction(MLIcons.cloudUpload, "Backup", fin.transfer, Modifier.weight(1f)) { open("security") }
+        Column(Modifier.fillMaxWidth().padding(top = Space.md), verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+            PrimaryButton("Add expense", icon = MLIcons.addCircle, onClick = onAdd)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                QuickAction(MLIcons.download, "Import history", fin.muted, Modifier.weight(1f)) { open("import") }
+                QuickAction(MLIcons.rule, "Review items", if (st.reviewCount > 0) fin.warning else fin.muted, Modifier.weight(1f)) { open("review") }
+                QuickAction(MLIcons.cloudUpload, "Backup", fin.muted, Modifier.weight(1f)) { open("security") }
+            }
         }
     }
     val banners: @Composable () -> Unit = {
@@ -155,7 +154,7 @@ private fun HomeContent(open: (String) -> Unit, wide: Boolean, vm: HomeViewModel
                 if (st.foreignCount > 0) add("${st.foreignCount} foreign-currency item(s) not in rupee totals")
             }
             AttentionBanner("${st.reviewCount} item${if (st.reviewCount == 1) "" else "s"} to review", parts.joinToString(" · "),
-                Modifier.padding(top = 14.dp)) { open("review") }
+                Modifier.padding(top = 16.dp)) { open("review") }
         }
         val lastBackup = st.settings.lastBackupAt
         if (st.recent.isNotEmpty() && (lastBackup == null || System.currentTimeMillis() - lastBackup > 30L * 86_400_000)) {
@@ -165,14 +164,14 @@ private fun HomeContent(open: (String) -> Unit, wide: Boolean, vm: HomeViewModel
         }
     }
     val bento: @Composable () -> Unit = {
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 14.dp)) {
-            if (maxWidth >= 380.dp) {
-                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().padding(top = 16.dp)) {
+            if (maxWidth >= 480.dp) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WhereMoneyWent(st, vm, period.name, open, Modifier.weight(1.45f).fillMaxHeight())
                     HealthCard(st, Modifier.weight(1f).fillMaxHeight()) { explainHealth = true }
                 }
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     WhereMoneyWent(st, vm, period.name, open, Modifier.fillMaxWidth())
                     HealthCard(st, Modifier.fillMaxWidth()) { explainHealth = true }
                 }
@@ -218,12 +217,11 @@ private fun HomeContent(open: (String) -> Unit, wide: Boolean, vm: HomeViewModel
         Spacer(Modifier.height(24.dp))
     }
 
-    val bg = LocalFin.current
-    val canvas = Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(bg.canvasTop, MaterialTheme.colorScheme.background), endY = 900f))
+    val canvas = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)
     if (wide) {
         Row(canvas.statusBarsPadding().padding(horizontal = Space.xl), horizontalArrangement = Arrangement.spacedBy(Space.xl)) {
             Column(Modifier.weight(1.1f).verticalScroll(rememberScrollState())) { top(); Spacer(Modifier.height(16.dp)); hero(); actions(); banners(); beyond(); footer() }
-            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp)) { bento(); unusual(); recent(); Spacer(Modifier.height(24.dp)) }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(top = 8.dp)) { recent(); bento(); unusual(); Spacer(Modifier.height(24.dp)) }
         }
     } else {
         LazyColumn(canvas.statusBarsPadding(), contentPadding = PaddingValues(horizontal = Space.screen)) {
@@ -231,10 +229,10 @@ private fun HomeContent(open: (String) -> Unit, wide: Boolean, vm: HomeViewModel
             item { Spacer(Modifier.height(16.dp)); hero() }
             item { actions() }
             item { banners() }
-            item { bento() }
-            item { beyond() }
-            item { unusual() }
             item { recent() }
+            item { bento() }
+            item { unusual() }
+            item { beyond() }
             item { footer() }
         }
     }
@@ -247,39 +245,52 @@ private fun HeroCard(st: HomeState, period: String, open: (String) -> Unit, show
     val s = st.summary
     MLCard(
         onClick = { open(Routes.txns(period = period)) },
-        brush = Brush.linearGradient(listOf(fin.heroStart, fin.heroEnd)),
-        borderColor = fin.brand.copy(alpha = 0.35f),
+        brush = SolidColor(fin.cardHigh),
+        borderColor = fin.stroke,
         shape = Radius.xl,
         contentPadding = PaddingValues(0.dp),
     ) {
-        Box {
-            Canvas(Modifier.matchParentSize()) { heroWave(fin.brand.copy(alpha = if (fin.dark) 0.22f else 0.30f)) }
-            Column(Modifier.padding(20.dp)) {
-                Text("Actual spending", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
-                Text(money(s?.netExpenseMinor ?: 0), style = MaterialTheme.typography.displaySmall.merge(NumberStyle), maxLines = 1)
-                val change = com.moneylens.core.FinancialHealth.changePercent(s?.netExpenseMinor ?: 0, st.previous?.netExpenseMinor)
-                if (change != null) {
-                    val down = change <= 0
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-                        androidx.compose.material3.Icon(if (down) MLIcons.trendingDown else MLIcons.trendingUp, null,
-                            tint = if (down) fin.income else fin.expense, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text("${kotlin.math.abs(change)}%", style = MaterialTheme.typography.labelLarge, color = if (down) fin.income else fin.expense)
-                        Text(" vs ${st.previousLabel.lowercase()}", style = MaterialTheme.typography.bodyMedium, color = fin.muted)
-                    }
+        Column(Modifier.padding(Space.md)) {
+            Text("Actual spending", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.8f))
+            Text(if (st.loaded) money(s?.netExpenseMinor ?: 0) else "…", style = MaterialTheme.typography.displaySmall.merge(NumberStyle))
+            val change = com.moneylens.core.FinancialHealth.changePercent(s?.netExpenseMinor ?: 0, st.previous?.netExpenseMinor)
+            if (change != null) {
+                val down = change <= 0
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
+                    androidx.compose.material3.Icon(if (down) MLIcons.trendingDown else MLIcons.trendingUp, null,
+                        tint = if (down) fin.income else fin.expense, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("${kotlin.math.abs(change)}%", style = MaterialTheme.typography.labelLarge, color = if (down) fin.income else fin.expense)
+                    Text(" vs ${st.previousLabel.lowercase()}", style = MaterialTheme.typography.bodyMedium, color = fin.muted)
                 }
-                Text("Net of refunds. Transfers, card bills, EMIs and investments are shown separately.",
-                    style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(top = 6.dp))
-                HorizontalDivider(Modifier.padding(vertical = 14.dp), color = fin.stroke)
-                BoxWithConstraints(Modifier.fillMaxWidth()) {
-                    // Icons only when there is room for full amounts beside them.
-                    val icons = showIcons && maxWidth >= 440.dp
-                    Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
-                        MetricCell(MLIcons.accountBalanceWallet, fin.income, "Income", money(s?.incomeMinor ?: 0).substringBefore('.'), Modifier.weight(1f), showIcon = icons)
-                        VerticalDivider(Modifier.padding(horizontal = 8.dp).fillMaxHeight(), color = fin.stroke)
-                        MetricCell(MLIcons.queryStats, fin.lavender, "Net cash flow", money(s?.netExternalCashFlowMinor ?: 0).substringBefore('.'), Modifier.weight(1f), showIcon = icons)
-                        VerticalDivider(Modifier.padding(horizontal = 8.dp).fillMaxHeight(), color = fin.stroke)
-                        MetricCell(MLIcons.percent, fin.brand, "Savings rate", s?.savingsRatePercent?.let { "$it%" } ?: "–", Modifier.weight(0.8f), showIcon = icons)
+            }
+            Text("Net of refunds. Transfers, card bills, EMIs and investments are shown separately.",
+                style = MaterialTheme.typography.bodySmall, color = fin.muted, modifier = Modifier.padding(top = 6.dp))
+            HorizontalDivider(Modifier.padding(vertical = 16.dp), color = fin.stroke)
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
+                // Stack the full values on a folded cover or at larger font scales.
+                val scale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                val income = money(s?.incomeMinor ?: 0)
+                val flow = money(s?.netExternalCashFlowMinor ?: 0)
+                val savings = s?.savingsRatePercent?.let { "$it%" } ?: "–"
+                if (!st.loaded) {
+                    SkeletonRows(2)
+                } else if (maxWidth < (420 * scale).dp) {
+                    Column(verticalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        listOf("Income" to income, "Net cash flow" to flow, "Savings rate" to savings).forEach { (label, value) ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Text(label, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium, color = fin.muted)
+                                Text(value, Modifier.weight(1.3f), style = MaterialTheme.typography.titleMedium.merge(NumberStyle),
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.End)
+                            }
+                        }
+                    }
+                } else {
+                    val icons = showIcons && maxWidth >= (560 * scale).dp
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.xs)) {
+                        MetricCell(MLIcons.accountBalanceWallet, fin.income, "Income", income, Modifier.weight(1f), showIcon = icons)
+                        MetricCell(MLIcons.queryStats, fin.brand, "Net cash flow", flow, Modifier.weight(1f), showIcon = icons)
+                        MetricCell(MLIcons.percent, fin.brand, "Savings rate", savings, Modifier.weight(0.8f), showIcon = icons)
                     }
                 }
             }
@@ -402,7 +413,7 @@ private fun BeyondSpending(st: HomeState, period: String, open: (String) -> Unit
         Triple("Refunds", s?.refundsMinor, Triple(fin.income, MLIcons.undo, "")),
     )
     tiles.chunked(2).forEach { row ->
-        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             row.forEach { (label, v, meta) ->
                 val (color, icon, cat) = meta
                 StatTile(label, v, color, Modifier.weight(1f), icon = icon) {

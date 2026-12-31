@@ -147,14 +147,14 @@ fun TxnRow(t: TransactionEntity, categoryName: String, onClick: () -> Unit) {
     val sign = if (t.direction == "DEBIT") "−" else "+"
     val dim = t.isLinkedDuplicate || t.excluded
     Row(
-        Modifier.fillMaxWidth().pressable(haptic = false, onClick = onClick).padding(horizontal = 16.dp, vertical = if (compact) 9.dp else 13.dp)
+        Modifier.fillMaxWidth().pressable(haptic = false, onClick = onClick).padding(horizontal = 16.dp, vertical = if (compact) 8.dp else 16.dp)
             .semantics(mergeDescendants = true) {},
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        CategoryAvatar(t.categoryId, size = if (compact) 38.dp else 46.dp)
-        Spacer(Modifier.width(14.dp))
+        CategoryAvatar(t.categoryId, size = if (compact) 32.dp else 40.dp)
+        Spacer(Modifier.width(8.dp))
         Column(Modifier.weight(1f)) {
-            Text(t.displayName(), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            Text(t.displayName(), style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (dim) fin.muted else MaterialTheme.colorScheme.onSurface)
             Text("$categoryName · ${fmtDay(t.txnTime)}", style = MaterialTheme.typography.bodySmall, color = fin.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (t.isDemo || t.reviewReason != null || t.isLinkedDuplicate || t.excluded) {

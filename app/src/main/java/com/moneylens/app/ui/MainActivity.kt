@@ -302,9 +302,9 @@ private fun QuickTour(onDone: () -> Unit) {
 @Composable
 private fun MLBottomBar(current: String?, onSelect: (String) -> Unit) {
     val fin = LocalFin.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
         .background(MaterialTheme.colorScheme.surfaceContainer)
-        .border(1.dp, fin.stroke, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+        .border(1.dp, fin.stroke, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
         .navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             tabs.forEach { t ->
@@ -312,7 +312,7 @@ private fun MLBottomBar(current: String?, onSelect: (String) -> Unit) {
                 val bg by animateColorAsState(if (selected) fin.brand.copy(alpha = 0.16f) else Color.Transparent, tween(250), label = "navbg")
                 val fg by animateColorAsState(if (selected) fin.brand else fin.muted, tween(250), label = "navfg")
                 Column(
-                    Modifier.weight(1f).testTag("nav_" + t.route).clip(RoundedCornerShape(20.dp)).background(bg)
+                    Modifier.weight(if (t.route == "transactions") 1.4f else 1f).testTag("nav_" + t.route).clip(RoundedCornerShape(20.dp)).background(bg)
                         .clickable(role = Role.Tab) { onSelect(t.route) }
                         .semantics { this.selected = selected }
                         .padding(vertical = 8.dp),
@@ -320,7 +320,9 @@ private fun MLBottomBar(current: String?, onSelect: (String) -> Unit) {
                 ) {
                     Icon(if (selected) t.selectedIcon else t.icon, null, tint = fg, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.height(4.dp))
-                    Text(t.label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg, maxLines = 1)
+                    Text(t.label,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
                 }
             }
         }
@@ -345,7 +347,9 @@ private fun MLNavRail(current: String?, onSelect: (String) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(if (selected) t.selectedIcon else t.icon, null, tint = fg, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.height(4.dp))
-                Text(t.label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg, maxLines = 1)
+                Text(t.label,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
             }
         }
     }
