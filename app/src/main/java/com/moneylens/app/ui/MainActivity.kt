@@ -281,7 +281,7 @@ private fun QuickTour(onDone: () -> Unit) {
             Text("Five places, one clear picture.", style = MaterialTheme.typography.bodyMedium, color = fin.muted, modifier = Modifier.padding(bottom = 12.dp))
             listOf(
                 Triple(MLIcons.homeFill, "Home", "This period at a glance: real spending, health score and what needs a look."),
-                Triple(MLIcons.receiptLongFill, "Transactions", "Every recorded payment, searchable. Tap one to fix its category."),
+                Triple(MLIcons.receiptLongFill, "Ledger", "Every recorded payment, searchable. Tap one to fix its category."),
                 Triple(MLIcons.accountBalanceWalletFill, "Accounts", "Accounts and cards found in your alerts, with last reported balances."),
                 Triple(MLIcons.insightsFill, "Insights", "Trends, what changed, and where the money went."),
                 Triple(MLIcons.autoAwesomeFill, "Ask RupeeThread", "Questions about your money in plain English, calculated privately on the phone."),
@@ -302,9 +302,9 @@ private fun QuickTour(onDone: () -> Unit) {
 @Composable
 private fun MLBottomBar(current: String?, onSelect: (String) -> Unit) {
     val fin = LocalFin.current
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
         .background(MaterialTheme.colorScheme.surfaceContainer)
-        .border(1.dp, fin.stroke, RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+        .border(1.dp, fin.stroke, RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp))
         .navigationBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
             tabs.forEach { t ->
@@ -320,7 +320,9 @@ private fun MLBottomBar(current: String?, onSelect: (String) -> Unit) {
                 ) {
                     Icon(if (selected) t.selectedIcon else t.icon, null, tint = fg, modifier = Modifier.size(24.dp))
                     Spacer(Modifier.height(4.dp))
-                    Text(t.label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg, maxLines = 1)
+                    Text(if (t.route == "transactions") "Ledger" else t.label,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
                 }
             }
         }
@@ -345,7 +347,9 @@ private fun MLNavRail(current: String?, onSelect: (String) -> Unit) {
                 horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(if (selected) t.selectedIcon else t.icon, null, tint = fg, modifier = Modifier.size(24.dp))
                 Spacer(Modifier.height(4.dp))
-                Text(t.label, style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg, maxLines = 1)
+                Text(if (t.route == "transactions") "Ledger" else t.label,
+                        style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp), color = fg,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center, maxLines = 2)
             }
         }
     }

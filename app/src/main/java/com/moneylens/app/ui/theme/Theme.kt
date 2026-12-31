@@ -77,10 +77,10 @@ private val DarkFin = FinColors(
 )
 private val LightFin = FinColors(
     // Tones darkened to keep ≥ 4.5:1 contrast for small text on white (WCAG AA).
-    income = Color(0xFF0A7A54), expense = Color(0xFFC42B40), warning = Color(0xFF8F5A0F), transfer = Color(0xFF2357C0),
-    investment = Color(0xFF5A43BC), debt = Color(0xFFA14B0E), muted = Color(0xFF5F6B82),
+    income = Color(0xFF006947), expense = Color(0xFFAD213B), warning = Color(0xFF7F4A09), transfer = Color(0xFF2357C0),
+    investment = Color(0xFF5A43BC), debt = Color(0xFFA14B0E), muted = Color(0xFF4D5E73),
     card = Color(0xFFFFFFFF), cardHigh = Color(0xFFF1F4F9),
-    brand = Color(0xFF0A7D60), brandDeep = Color(0xFF07654E), lavender = Color(0xFF5A43BC), info = Color(0xFF08708F),
+    brand = Color(0xFF00684F), brandDeep = Color(0xFF07654E), lavender = Color(0xFF5A43BC), info = Color(0xFF005F7B),
     stroke = Color(0xFFE3E8F0), heroStart = Color(0xFFDDF7EE), heroEnd = Color(0xFFEEF1FF), glow = Color(0x220E9F7A),
     canvasTop = Color(0xFFEFF5F4), dark = false,
 )
@@ -103,7 +103,7 @@ private val DarkScheme = darkColorScheme(
     inverseSurface = Palette.Cloud, inverseOnSurface = Palette.Ink, scrim = Color(0xCC000000),
 )
 private val LightScheme = lightColorScheme(
-    primary = Color(0xFF0A7D60), onPrimary = Color.White, primaryContainer = Color(0xFFCFF5E8), onPrimaryContainer = Color(0xFF00382B),
+    primary = Color(0xFF00684F), onPrimary = Color.White, primaryContainer = Color(0xFFCFF5E8), onPrimaryContainer = Color(0xFF00382B),
     secondary = Color(0xFF6E56CF), onSecondary = Color.White, secondaryContainer = Color(0xFFE9E4FF), onSecondaryContainer = Color(0xFF22145E),
     tertiary = Color(0xFF2F6FE0),
     background = Color(0xFFF5F7FB), onBackground = Palette.Ink,
@@ -127,21 +127,22 @@ private fun t(size: Int, weight: FontWeight, line: Int, tracking: Double = 0.0) 
 
 /** Type scale: expressive display for money, crisp body for lists, small caps-like labels. */
 val AppTypography = Typography(
-    displayLarge = t(44, FontWeight.ExtraBold, 50, -1.2),
-    displayMedium = t(38, FontWeight.ExtraBold, 44, -1.0),
-    displaySmall = t(32, FontWeight.ExtraBold, 38, -0.8),
-    headlineLarge = t(28, FontWeight.Bold, 34, -0.6),
-    headlineMedium = t(24, FontWeight.Bold, 30, -0.4),
-    headlineSmall = t(20, FontWeight.Bold, 26, -0.2),
-    titleLarge = t(18, FontWeight.Bold, 24, -0.1),
-    titleMedium = t(16, FontWeight.SemiBold, 22),
-    titleSmall = t(14, FontWeight.SemiBold, 20),
-    bodyLarge = t(16, FontWeight.Medium, 23),
-    bodyMedium = t(14, FontWeight.Medium, 20),
-    bodySmall = t(12, FontWeight.Medium, 17),
-    labelLarge = t(14, FontWeight.SemiBold, 20),
-    labelMedium = t(12, FontWeight.SemiBold, 16, 0.2),
-    labelSmall = t(11, FontWeight.SemiBold, 14, 0.6),
+    // Four roles with separate sizes for totals, section titles, reading and captions.
+    displayLarge = t(36, FontWeight.Bold, 44, -0.8),
+    displayMedium = t(32, FontWeight.Bold, 40, -0.6),
+    displaySmall = t(32, FontWeight.Bold, 40, -0.6),
+    headlineLarge = t(24, FontWeight.Bold, 32, -0.3),
+    headlineMedium = t(24, FontWeight.Bold, 32, -0.3),
+    headlineSmall = t(20, FontWeight.Bold, 26),
+    titleLarge = t(20, FontWeight.Bold, 26),
+    titleMedium = t(16, FontWeight.Bold, 22),
+    titleSmall = t(14, FontWeight.Bold, 20),
+    bodyLarge = t(16, FontWeight.Normal, 24),
+    bodyMedium = t(14, FontWeight.Normal, 20),
+    bodySmall = t(13, FontWeight.Normal, 18),
+    labelLarge = t(14, FontWeight.Bold, 20),
+    labelMedium = t(12, FontWeight.Bold, 16),
+    labelSmall = t(12, FontWeight.Normal, 16),
 )
 
 /** Tabular figures so amounts align in columns. Merge into any style that shows money. */
@@ -151,20 +152,20 @@ val NumberStyle = TextStyle(fontFamily = Jakarta, fontFeatureSettings = "tnum")
 object Space {
     val xxs: Dp = 4.dp; val xs: Dp = 8.dp; val sm: Dp = 12.dp; val md: Dp = 16.dp; val lg: Dp = 20.dp; val xl: Dp = 24.dp; val xxl: Dp = 32.dp
     /** Horizontal screen margin. */
-    val screen: Dp = 18.dp
+    val screen: Dp = 16.dp
 }
 
 object Radius {
     val chip = RoundedCornerShape(50)
     val sm = RoundedCornerShape(12.dp)
-    val md = RoundedCornerShape(18.dp)
+    val md = RoundedCornerShape(16.dp)
     val lg = RoundedCornerShape(24.dp)
-    val xl = RoundedCornerShape(30.dp)
+    val xl = RoundedCornerShape(24.dp)
 }
 
 private val AppShapes = Shapes(
-    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(18.dp),
-    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(30.dp),
+    extraSmall = RoundedCornerShape(8.dp), small = RoundedCornerShape(12.dp), medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp), extraLarge = RoundedCornerShape(24.dp),
 )
 
 enum class ThemeMode(val label: String) { SYSTEM("Match phone"), DARK("Dark"), LIGHT("Light") }

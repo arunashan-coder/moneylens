@@ -56,3 +56,7 @@ API 36 target (AGP 8.13.2); monotonic PIN lockout; last-unlock-method guard; cra
 - Balances shown are "last reported in an SMS", never live.
 - Encrypted backup/restore is not yet implemented; CSV/JSON export is available. Uninstalling the app deletes its data.
 - Force-stopped apps receive no broadcasts until reopened (Android rule). Reconciliation catches up on next open.
+
+## 31 December 2026 · Android design review branch
+
+Home now prioritises spending and recent transactions. The Transactions tab has the shorter label Ledger. No changes to calculation, privacy settings, app ID or storage. Verify the Android build and preview checks in the pull request before merging.

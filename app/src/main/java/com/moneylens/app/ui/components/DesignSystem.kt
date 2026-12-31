@@ -145,7 +145,7 @@ fun MLCard(
     brush: Brush? = null,
     borderColor: Color? = null,
     shape: androidx.compose.ui.graphics.Shape = Radius.lg,
-    contentPadding: PaddingValues = PaddingValues(if (LocalCompact.current) 14.dp else 18.dp),
+    contentPadding: PaddingValues = PaddingValues(if (LocalCompact.current) 12.dp else 16.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val fin = LocalFin.current
@@ -166,7 +166,7 @@ fun IconTile(icon: ImageVector, tint: Color, modifier: Modifier = Modifier, size
 
 /** Round icon button used in top bars, with an optional status dot. */
 @Composable
-fun CircleIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, dot: Color? = null, size: Dp = 44.dp, onClick: () -> Unit) {
+fun CircleIconButton(icon: ImageVector, description: String, modifier: Modifier = Modifier, dot: Color? = null, size: Dp = 48.dp, onClick: () -> Unit) {
     val fin = LocalFin.current
     Box(modifier.size(size).clip(CircleShape).background(fin.card).border(1.dp, fin.stroke, CircleShape)
         .pressable(onClick = onClick).semantics { contentDescription = description }, contentAlignment = Alignment.Center) {
@@ -210,7 +210,7 @@ fun MLChip(text: String, selected: Boolean, modifier: Modifier = Modifier, icon:
     val bg by animateColorAsState(if (selected) fin.brand.copy(alpha = 0.18f) else fin.card, tween(220), label = "chipbg")
     val border by animateColorAsState(if (selected) fin.brand.copy(alpha = 0.7f) else fin.stroke, tween(220), label = "chipborder")
     val fg = if (selected) fin.brand else MaterialTheme.colorScheme.onSurface
-    Row(modifier.heightIn(min = 38.dp).clip(Radius.chip).background(bg).border(1.dp, border, Radius.chip)
+    Row(modifier.heightIn(min = 48.dp).clip(Radius.chip).background(bg).border(1.dp, border, Radius.chip)
         .pressable(role = Role.Tab, onClick = onClick).padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(16.dp)); Spacer(Modifier.width(6.dp)) }
@@ -250,7 +250,7 @@ private val periodGroups = listOf(
 fun PeriodPill(selected: Period, modifier: Modifier = Modifier, onSelect: (Period) -> Unit) {
     var open by remember { mutableStateOf(false) }
     val fin = LocalFin.current
-    Row(modifier.heightIn(min = 44.dp).clip(Radius.chip).background(fin.card).border(1.dp, fin.stroke, Radius.chip)
+    Row(modifier.heightIn(min = 48.dp).clip(Radius.chip).background(fin.card).border(1.dp, fin.stroke, Radius.chip)
         .pressable { open = true }.padding(horizontal = 14.dp, vertical = 8.dp).semantics { contentDescription = "Period: ${selected.label}. Change" },
         verticalAlignment = Alignment.CenterVertically) {
         Icon(MLIcons.calendarMonth, null, modifier = Modifier.size(18.dp), tint = MaterialTheme.colorScheme.onSurface)
@@ -292,8 +292,8 @@ fun MLSearchField(
     trailing: @Composable (() -> Unit)? = null,
 ) {
     val fin = LocalFin.current
-    val border = if (accent) Brush.horizontalGradient(listOf(fin.brand, fin.lavender)) else SolidColor(fin.stroke)
-    Row(modifier.fillMaxWidth().heightIn(min = 54.dp).clip(Radius.chip).background(fin.card).border(if (accent) 1.5.dp else 1.dp, border, Radius.chip)
+    val border = SolidColor(if (accent) fin.brand else fin.stroke)
+    Row(modifier.fillMaxWidth().heightIn(min = 56.dp).clip(Radius.chip).background(fin.card).border(if (accent) 1.5.dp else 1.dp, border, Radius.chip)
         .padding(start = 16.dp, end = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Icon(leading, null, tint = if (accent) fin.brand else fin.muted, modifier = Modifier.size(22.dp))
         Spacer(Modifier.width(12.dp))
@@ -315,12 +315,12 @@ fun MLSearchField(
     }
 }
 
-/** Primary call-to-action button: mint gradient, full width by default. */
+/** Primary call-to-action button: solid brand surface, full width by default. */
 @Composable
 fun PrimaryButton(text: String, modifier: Modifier = Modifier.fillMaxWidth(), enabled: Boolean = true, icon: ImageVector? = null, onClick: () -> Unit) {
     val fin = LocalFin.current
-    val brush = if (enabled) Brush.horizontalGradient(listOf(fin.brand, fin.brandDeep)) else SolidColor(fin.cardHigh)
-    Row(modifier.heightIn(min = 54.dp).clip(Radius.chip).background(brush).pressable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp),
+    val brush = SolidColor(if (enabled) fin.brand else fin.cardHigh)
+    Row(modifier.heightIn(min = 56.dp).clip(Radius.chip).background(brush).pressable(enabled = enabled, onClick = onClick).padding(horizontal = 20.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
         val fg = if (enabled) (if (fin.dark) Color(0xFF00281E) else Color.White) else fin.muted
         if (icon != null) { Icon(icon, null, tint = fg, modifier = Modifier.size(20.dp)); Spacer(Modifier.width(8.dp)) }
@@ -348,7 +348,7 @@ fun MetricCell(icon: ImageVector, tint: Color, label: String, value: String, mod
         if (showIcon) { IconTile(icon, tint, size = 38.dp, iconSize = 19.dp); Spacer(Modifier.width(10.dp)) }
         Column {
             Text(label, style = MaterialTheme.typography.labelMedium, color = LocalFin.current.muted, maxLines = 1)
-            Text(value, style = MaterialTheme.typography.titleMedium.merge(NumberStyle), maxLines = 1, color = valueColor)
+            Text(value, style = MaterialTheme.typography.titleMedium.merge(NumberStyle), color = valueColor)
         }
     }
 }
@@ -358,10 +358,10 @@ fun MetricCell(icon: ImageVector, tint: Color, label: String, value: String, mod
 fun QuickAction(icon: ImageVector, label: String, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
     val fin = LocalFin.current
     Column(modifier.clip(Radius.md).background(fin.card).border(1.dp, fin.stroke, Radius.md).pressable(onClick = onClick)
-        .padding(vertical = 14.dp, horizontal = 6.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, null, tint = tint, modifier = Modifier.size(26.dp))
-        Spacer(Modifier.height(8.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, maxLines = 2, minLines = 2)
+        .padding(vertical = 8.dp, horizontal = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(icon, null, tint = tint, modifier = Modifier.size(24.dp))
+        Spacer(Modifier.height(4.dp))
+        Text(label, style = MaterialTheme.typography.labelMedium, textAlign = TextAlign.Center, minLines = 2)
     }
 }
 
@@ -370,7 +370,7 @@ fun QuickAction(icon: ImageVector, label: String, tint: Color, modifier: Modifie
 fun AttentionBanner(title: String, subtitle: String, modifier: Modifier = Modifier, icon: ImageVector = MLIcons.warning, tint: Color = LocalFin.current.warning, onClick: () -> Unit) {
     val fin = LocalFin.current
     Row(modifier.fillMaxWidth().clip(Radius.md)
-        .background(Brush.horizontalGradient(listOf(tint.copy(alpha = 0.16f), fin.card)))
+        .background(tint.copy(alpha = 0.08f))
         .border(1.dp, tint.copy(alpha = 0.55f), Radius.md).pressable(onClick = onClick).padding(14.dp),
         verticalAlignment = Alignment.CenterVertically) {
         IconTile(icon, tint, size = 44.dp, iconSize = 22.dp)
